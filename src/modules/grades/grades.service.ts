@@ -14,6 +14,7 @@ import { round2 } from '../../utils/dayScore';
 import { isDuplicateKeyError, isId, uniq } from '../../utils/helpers';
 import { auditService } from '../audit/audit.service';
 import { allowedClassIds } from '../classes/classes.service';
+import { absenceLabel, gradeAbsence, loadAbsence } from '../attendance/absence';
 import { ratingEvents } from '../ratings/ratings.events';
 import { settingsService } from '../settings/settings.service';
 import type { ScoringSettings } from '../settings/scoring.settings';
@@ -148,6 +149,10 @@ const rangeCheck = (from: string, to: string) => {
   }
 };
 
+/** Yo'q (sababli/sababsiz) o'quvchiga baho qo'yib bo'lmaydi (qoida: attendance/absence.ts) */
+const absentGradeMessage = (c: Parameters<typeof absenceLabel>[0]) =>
+  `O'quvchi bu darsda yo'q (${absenceLabel(c)}) — baho qo'yib bo'lmaydi`;
+
 // ---------- Servis ----------
 
 export const gradesService = {
@@ -192,6 +197,15 @@ export const gradesService = {
       ...checkGradeValue(input.value),
     ]);
     const lessonNo = pickLessonNo(day, input.lessonNo, true) as number;
+    const absent = gradeAbsence(
+      (await loadAbsence(schoolId, { dates: [date] }, [student._id])).get(student._id, date),
+      lessonNo,
+    );
+    if (absent) {
+      throw AppError.validation(absentGradeMessage(absent), [
+        { path: 'studentId', message: absentGradeMessage(absent) },
+      ]);
+    }
     const dup = await SubjectGrade.findOne({
       schoolId,
       studentId: student._id,
@@ -278,6 +292,21 @@ export const gradesService = {
     const before = snapshot(doc);
     const value = patch.value ?? doc.value;
     throwValidation(checkGradeValue(value));
+    if (value !== doc.value) {
+      // Qiymat o'zgartirish ham yo'q o'quvchiga yangi baho qo'yish bilan teng
+      const absent = gradeAbsence(
+        (await loadAbsence(schoolId, { dates: [doc.date] }, [doc.studentId])).get(
+          doc.studentId,
+          doc.date,
+        ),
+        doc.lessonNo,
+      );
+      if (absent) {
+        throw AppError.validation(absentGradeMessage(absent), [
+          { path: 'studentId', message: absentGradeMessage(absent) },
+        ]);
+      }
+    }
     doc.value = value;
     if (patch.comment !== undefined) doc.comment = patch.comment;
     await doc.save();
@@ -353,6 +382,33 @@ export const gradesService = {
       studentId: { $in: students.map((s) => s._id) },
     });
     const existingBy = new Map(existing.map((g) => [String(g.studentId), g]));
+
+    // Yo'q o'quvchiga baho qo'yib bo'lmaydi: bittasi bo'lsa ham butun so'rov rad (hech narsa yozilmaydi)
+    const absences = await loadAbsence(
+      schoolId,
+      { dates: [date] },
+      students.map((s) => s._id),
+    );
+    const absentItems: ErrorDetail[] = [];
+    for (const item of input.items) {
+      const st = byId.get(item.studentId);
+      if (!st || st.status !== 'active') continue;
+      const prev = existingBy.get(item.studentId);
+      if (prev && prev.value === item.value) continue;
+      const a = gradeAbsence(absences.get(st._id, date), lessonNo);
+      if (a) {
+        absentItems.push({
+          path: `items.${item.studentId}`,
+          message: `${st.fullName}: ${absentGradeMessage(a)}`,
+        });
+      }
+    }
+    if (absentItems.length > 0) {
+      throw AppError.validation(
+        `${absentItems.length} ta o'quvchi bu darsda yo'q — baho qo'yib bo'lmaydi`,
+        absentItems,
+      );
+    }
 
     const failed: { studentId: string; code: ErrorCode; message: string }[] = [];
     const seen = new Set<string>();

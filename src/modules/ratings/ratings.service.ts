@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { AbsenceMap, dayAbsence, gradeAbsence, loadAbsence } from '../attendance/absence';
 import { Types } from 'mongoose';
 import { AppError } from '../../core/errors';
 import { AcademicYear } from '../../models/AcademicYear';
@@ -103,6 +104,8 @@ export async function loadDayRows(
   period: { from: string; to: string },
   scoring: Pick<ScoringSettings, 'dailyAggregation'>,
   studentIds?: Types.ObjectId[],
+  /** Berilsa: kun bo'yi yo'q kunlardagi xulq baholari hisobga kirmaydi (faqat reyting; hisobotlar bermaydi) */
+  absence?: AbsenceMap,
 ): Promise<DayRow[]> {
   const mode = scoring.dailyAggregation;
   const match: Record<string, unknown> = {
@@ -132,12 +135,14 @@ export async function loadDayRows(
     n: number;
   }>(pipeline as never).allowDiskUse(true);
 
-  return rows.map((r) => ({
-    studentId: String(r._id.s),
-    date: r._id.d,
-    day: mode === 'average' ? round2(r.avg) : mode === 'min' ? r.min : r.last,
-    n: r.n,
-  }));
+  return rows
+    .filter((r) => !absence || !dayAbsence(absence.get(r._id.s, r._id.d)))
+    .map((r) => ({
+      studentId: String(r._id.s),
+      date: r._id.d,
+      day: mode === 'average' ? round2(r.avg) : mode === 'min' ? r.min : r.last,
+      n: r.n,
+    }));
 }
 
 export interface GradeAgg {
@@ -154,6 +159,8 @@ export async function loadGradeAggs(
   schoolId: string,
   period: { from: string; to: string },
   studentIds?: Types.ObjectId[],
+  /** Berilsa: yo'q kun/darsdagi fan baholari hisobga kirmaydi (faqat reyting) */
+  absence?: AbsenceMap,
 ): Promise<GradeAgg[]> {
   const match: Record<string, unknown> = {
     schoolId: oid(schoolId),
@@ -162,27 +169,36 @@ export async function loadGradeAggs(
   };
   if (studentIds) match.studentId = { $in: studentIds };
   const rows = await SubjectGrade.aggregate<{
-    _id: Types.ObjectId;
+    _id: { s: Types.ObjectId; d: string; l: number };
     sum: number;
     n: number;
-    dates: string[];
   }>([
     { $match: match },
     {
       $group: {
-        _id: '$studentId',
+        _id: { s: '$studentId', d: '$date', l: '$lessonNo' },
         sum: { $sum: '$value' },
         n: { $sum: 1 },
-        dates: { $addToSet: '$date' },
       },
     },
   ] as never).allowDiskUse(true);
-  return rows.map((r) => ({
-    studentId: String(r._id),
-    sum: r.sum,
-    count: r.n,
-    dates: r.dates,
-  }));
+  const by = new Map<string, GradeAgg & { set: Set<string> }>();
+  for (const r of rows) {
+    if (absence && gradeAbsence(absence.get(r._id.s, r._id.d), r._id.l)) continue;
+    const id = String(r._id.s);
+    const cur = by.get(id) ?? {
+      studentId: id,
+      sum: 0,
+      count: 0,
+      dates: [],
+      set: new Set<string>(),
+    };
+    cur.sum += r.sum;
+    cur.count += r.n;
+    cur.set.add(r._id.d);
+    by.set(id, cur);
+  }
+  return [...by.values()].map(({ set, ...g }) => ({ ...g, dates: [...set] }));
 }
 
 async function loadAggregates(
@@ -192,7 +208,9 @@ async function loadAggregates(
 ): Promise<Map<string, StudentAgg>> {
   const out = new Map<string, StudentAgg>();
   const dates = new Map<string, Set<string>>();
-  for (const r of await loadDayRows(schoolId, period, scoring)) {
+  // Yo'q kun/darsdagi baholar reytingga kirmaydi (bitta aggregation; hisobotlarga ta'sir qilmaydi)
+  const absence = await loadAbsence(schoolId, period);
+  for (const r of await loadDayRows(schoolId, period, scoring, undefined, absence)) {
     const cur = out.get(r.studentId);
     if (cur) {
       cur.daysCount += 1;
@@ -201,7 +219,7 @@ async function loadAggregates(
     } else out.set(r.studentId, { daysCount: 1, scoresCount: r.n, sumDays: r.day });
     dates.set(r.studentId, (dates.get(r.studentId) ?? new Set()).add(r.date));
   }
-  for (const g of await loadGradeAggs(schoolId, period)) {
+  for (const g of await loadGradeAggs(schoolId, period, undefined, absence)) {
     const cur = out.get(g.studentId) ?? { daysCount: 0, scoresCount: 0, sumDays: 0 };
     cur.gradesCount = g.count;
     cur.gradesSum = g.sum;

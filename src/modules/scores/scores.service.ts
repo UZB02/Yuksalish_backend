@@ -13,6 +13,7 @@ import { addDaysStr, clock, todayTashkent } from '../../utils/clock';
 import { dailyScore, round2 } from '../../utils/dayScore';
 import { isDuplicateKeyError, isId, uniq } from '../../utils/helpers';
 import { auditService } from '../audit/audit.service';
+import { absenceLabel, dayAbsence, loadAbsence } from '../attendance/absence';
 import { allowedClassIds } from '../classes/classes.service';
 import type { ScoringSettings } from '../settings/scoring.settings';
 import { settingsService } from '../settings/settings.service';
@@ -154,6 +155,10 @@ const conflict = () =>
 
 // ---------- Servis ----------
 
+/** Kun bo'yi yo'q (sababli/sababsiz) o'quvchiga xulq bahosi qo'yib bo'lmaydi (qoida: attendance/absence.ts) */
+const absentScoreMessage = (c: Parameters<typeof absenceLabel>[0]) =>
+  `O'quvchi bu kuni butunlay yo'q (${absenceLabel(c)}) — xulq bahosi qo'yib bo'lmaydi`;
+
 export const scoresService = {
   async create(
     ctx: Ctx,
@@ -188,6 +193,14 @@ export const scoresService = {
       ...checkValues(settings, values, types, null, penaltyEnabled),
     ]);
 
+    const absent = dayAbsence(
+      (await loadAbsence(schoolId, { dates: [date] }, [student._id])).get(student._id, date),
+    );
+    if (absent) {
+      throw AppError.validation(absentScoreMessage(absent), [
+        { path: 'studentId', message: absentScoreMessage(absent) },
+      ]);
+    }
     if (
       await Score.exists({
         schoolId,
@@ -282,6 +295,19 @@ export const scoresService = {
     };
     const keep = doc.behaviorTypeId ? String(doc.behaviorTypeId) : null;
     throwValidation(checkValues(settings, next, types, keep, penaltyEnabled));
+    if (next.value !== (doc.value ?? null) || next.behaviorTypeId !== keep) {
+      const absent = dayAbsence(
+        (await loadAbsence(schoolId, { dates: [doc.date] }, [doc.studentId])).get(
+          doc.studentId,
+          doc.date,
+        ),
+      );
+      if (absent) {
+        throw AppError.validation(absentScoreMessage(absent), [
+          { path: 'studentId', message: absentScoreMessage(absent) },
+        ]);
+      }
+    }
 
     doc.value = next.value;
     // Tur o'zgarganda jarima qayta snapshot qilinadi; o'zgarmasa mavjud snapshot saqlanadi
@@ -367,6 +393,40 @@ export const scoresService = {
       studentId: { $in: students.map((s) => s._id) },
     });
     const existingBy = new Map(existing.map((s) => [String(s.studentId), s]));
+
+    // Kun bo'yi yo'q o'quvchi bo'lsa butun so'rov rad (hech narsa yozilmaydi)
+    const absences = await loadAbsence(
+      schoolId,
+      { dates: [date] },
+      students.map((s) => s._id),
+    );
+    const absentItems: ErrorDetail[] = [];
+    for (const item of input.items) {
+      const st = byId.get(item.studentId);
+      if (!st || st.status !== 'active') continue;
+      const prev = existingBy.get(item.studentId);
+      const nv = item.value ?? null;
+      const nt = item.behaviorTypeId ?? null;
+      if (
+        prev &&
+        (prev.value ?? null) === nv &&
+        (prev.behaviorTypeId ? String(prev.behaviorTypeId) : null) === nt
+      )
+        continue;
+      const a = dayAbsence(absences.get(st._id, date));
+      if (a) {
+        absentItems.push({
+          path: `items.${item.studentId}`,
+          message: `${st.fullName}: ${absentScoreMessage(a)}`,
+        });
+      }
+    }
+    if (absentItems.length > 0) {
+      throw AppError.validation(
+        `${absentItems.length} ta o'quvchi bu kuni yo'q — xulq bahosi qo'yib bo'lmaydi`,
+        absentItems,
+      );
+    }
 
     const failed: { studentId: string; code: ErrorCode; message: string }[] = [];
     const seen = new Set<string>();

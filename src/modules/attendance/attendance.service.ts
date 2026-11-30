@@ -17,6 +17,7 @@ import { User } from '../../models/User';
 import { clock, todayTashkent } from '../../utils/clock';
 import { isDuplicateKeyError, isId, uniq } from '../../utils/helpers';
 import { auditService } from '../audit/audit.service';
+import { ABSENT_CATEGORIES, findAbsenceWarnings } from './absence';
 import { allowedClassIds } from '../classes/classes.service';
 import { ratingEvents } from '../ratings/ratings.events';
 import type { AttendanceSettings } from '../settings/attendance.settings';
@@ -346,6 +347,7 @@ export const attendanceService = {
     let created = 0;
     let updated = 0;
     let crossConflicts = 0;
+    const savedAbsent: string[] = [];
 
     for (const item of input.items) {
       const fail = (code: ErrorCode, message: string) =>
@@ -424,6 +426,7 @@ export const attendanceService = {
           prev.updatedBy = new Types.ObjectId(ctx.actor.id);
           await prev.save();
           updated++;
+          if (ABSENT_CATEGORIES.includes(category as never)) savedAbsent.push(item.studentId);
         } else {
           await AttendanceRecord.create({
             schoolId,
@@ -443,6 +446,7 @@ export const attendanceService = {
             updatedBy: ctx.actor.id,
           });
           created++;
+          if (ABSENT_CATEGORIES.includes(category as never)) savedAbsent.push(item.studentId);
         }
       } catch (e) {
         if (isDuplicateKeyError(e)) fail('CONFLICT', 'Bu birlik uchun yozuv allaqachon mavjud');
@@ -478,7 +482,9 @@ export const attendanceService = {
       ip: ctx.ip,
     });
     if (created + updated > 0) void ratingEvents.attendanceChanged(schoolId);
-    return { created, updated, failed };
+    // Yo'q deb belgilangan o'quvchilarning shu sanadagi mavjud baholari: o'chirilmaydi, faqat ogohlantiriladi
+    const warnings = await findAbsenceWarnings(schoolId, savedAbsent, date);
+    return { created, updated, failed, warnings };
   },
 
   /** O'zgartirish/o'chirish uchun yozuvni topadi va huquqni tekshiradi */
@@ -594,7 +600,11 @@ export const attendanceService = {
       ip: ctx.ip,
     });
     void ratingEvents.attendanceChanged(schoolId);
-    return (await toRecordDtos([doc], { actor: ctx.actor, settings }))[0];
+    const warnings = ABSENT_CATEGORIES.includes(doc.category as never)
+      ? await findAbsenceWarnings(schoolId, [doc.studentId], doc.date)
+      : [];
+    const [dto] = await toRecordDtos([doc], { actor: ctx.actor, settings });
+    return { ...dto, warnings };
   },
 
   async remove(ctx: Ctx, schoolId: string, id: string) {

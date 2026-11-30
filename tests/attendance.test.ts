@@ -166,7 +166,7 @@ describe('Davomat olish (bulk) va varaq', () => {
       it_(s3, S, { note: 'kasal' }),
     ]);
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ created: 3, updated: 0, failed: [] });
+    expect(res.body.data).toEqual({ created: 3, updated: 0, failed: [], warnings: [] });
     expect(await AuditLog.countDocuments({ action: 'attendance.bulk' })).toBe(1);
 
     const sh = (await sheet(t1, c5.id)).body.data;
@@ -212,7 +212,7 @@ describe('Davomat olish (bulk) va varaq', () => {
 
     // Upsert: s1 -> Sababsiz yo'q, s3 o'zgarishsiz yangilanadi
     const again = await mark(t1, c5.id, [it_(s1, Y), it_(s3, S, { note: 'boshqa sabab' })]);
-    expect(again.body.data).toEqual({ created: 0, updated: 2, failed: [] });
+    expect(again.body.data).toEqual({ created: 0, updated: 2, failed: [], warnings: [] });
     const rec1 = (await sheet(t1, c5.id)).body.data.students[0].record;
     expect(rec1).toMatchObject({
       status: { category: 'absent_unexcused' },
