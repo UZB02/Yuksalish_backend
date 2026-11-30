@@ -6,7 +6,8 @@ import request from 'supertest';
 import sharp from 'sharp';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { ExamAttempt } from '../src/models/ExamAttempt';
-import { ExamFile } from '../src/models/ExamFile';
+import { ExamFile, LEGACY_EXAM_FILE_HASH_INDEX } from '../src/models/ExamFile';
+import { runMigrations } from '../src/config/migrations';
 import { ExamSession } from '../src/models/ExamSession';
 import { AuditLog } from '../src/models/AuditLog';
 import { gradeAttempt } from '../src/modules/exam-client/grading';
@@ -621,6 +622,22 @@ describe('blok yaratish va fayl testini tahrirlash (ruxsat, qulf, tekshiruv)', (
     expect(
       (await call('get', `/my-blocks/${s.id}/${'0'.repeat(24)}/file-test`, admin)).status,
     ).toBe(404);
+  });
+
+  it('bir xil PDF ikki imtihonga yuklanadi: eski schoolId+hash unique indeksi migratsiyada o`chadi', async () => {
+    await ExamFile.collection.createIndex(
+      { schoolId: 1, hash: 1 },
+      { unique: true, name: LEGACY_EXAM_FILE_HASH_INDEX },
+    );
+    await runMigrations();
+    await runMigrations(); // idempotent: indeks yo'q bo'lsa xato bermaydi
+    const names = (await ExamFile.collection.indexes()).map((i) => i.name);
+    expect(names).not.toContain(LEGACY_EXAM_FILE_HASH_INDEX);
+    const same = pdf('bir-xil');
+    for (let i = 0; i < 2; i++) {
+      const s = await mkSession(specs({ content: 'file', contrib: [tmathId] }, { content: 'bank' }));
+      expect((await upload(tmath, s.id, s.blocks[0]!.id, same)).status).toBe(200);
+    }
   });
 
   it('PUT tekshiruvi: noto`g`ri kalit 400, begona (boshqa maktab) fayl id 400, to`g`ri saqlanadi va kalit qaytadi', async () => {

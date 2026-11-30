@@ -57,6 +57,12 @@ const schema = new Schema<IExamFile>(
   { timestamps: true },
 );
 
+/**
+ * Eski (dedup) versiyadan qolgan unique indeks: bir maktabda bir xil fayl ikkinchi marta yuklanmasdi
+ * ("Bunday ma'lumot allaqachon mavjud"). Endi har yuklash alohida yozuv: runMigrations() uni o'chiradi.
+ */
+export const LEGACY_EXAM_FILE_HASH_INDEX = 'schoolId_1_hash_1';
+
 schema.index({ storageName: 1 }, { unique: true });
 schema.index({ schoolId: 1, sessionId: 1 });
 // Sweeper: holat bo'yicha (yetim/yuklanayotgan/muddati o'tgan)

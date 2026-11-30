@@ -1,6 +1,7 @@
 import { SubjectGrade, LEGACY_GRADE_INDEX } from '../models/SubjectGrade';
 import { ClassSubject, LEGACY_CLASS_SUBJECT_INDEX } from '../models/ClassSubject';
 import { LessonOverride, LEGACY_OVERRIDE_INDEX } from '../models/LessonOverride';
+import { ExamFile, LEGACY_EXAM_FILE_HASH_INDEX } from '../models/ExamFile';
 import { logger } from '../core/logger';
 import { User } from '../models/User';
 import { rechainAllClasses } from '../modules/timetable/timetable.chain';
@@ -72,6 +73,13 @@ export async function runMigrations(): Promise<void> {
   try {
     await LessonOverride.collection.dropIndex(LEGACY_OVERRIDE_INDEX);
     logger.info({ index: LEGACY_OVERRIDE_INDEX }, "Eski LessonOverride indeksi o'chirildi");
+  } catch (e) {
+    if (!isMissing(e)) throw e;
+  }
+  // "Fayl + kalit": eski schoolId+hash unique indeksi bir xil PDF ni boshqa imtihonga yuklashni to'sardi.
+  try {
+    await ExamFile.collection.dropIndex(LEGACY_EXAM_FILE_HASH_INDEX);
+    logger.info({ index: LEGACY_EXAM_FILE_HASH_INDEX }, "Eski ExamFile indeksi o'chirildi");
   } catch (e) {
     if (!isMissing(e)) throw e;
   }
