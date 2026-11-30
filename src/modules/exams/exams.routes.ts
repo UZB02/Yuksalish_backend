@@ -124,6 +124,14 @@ examsRouter.get(
   }),
 );
 
+examsRouter.get(
+  '/questions/stats',
+  validate({ query: listQuery }),
+  asyncHandler(async (req, res) => {
+    ok(res, await questionsService.stats(getCtx(req), sid(req), req.query as unknown as ListQuery));
+  }),
+);
+
 examsRouter.post(
   '/questions/bulk-status',
   validate({ body: bulkStatusBody }),

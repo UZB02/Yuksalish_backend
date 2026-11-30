@@ -766,3 +766,53 @@ describe('Asset bilan savol', () => {
     expect((await post(admin, withImg(foreign))).status).toBe(400);
   });
 });
+
+describe('GET /exams/questions/stats', () => {
+  const stats = (token: string, qs = '', schoolId?: string) =>
+    request(app).get(`/api/v1/exams/questions/stats${qs}`).set(hdr(token, schoolId));
+
+  it("sonlar to'g'ri, status filtri faqat total/qiyinlik/turga ta'sir qiladi", async () => {
+    await post(admin, single(math.id, { status: 'active', difficulty: 1 }));
+    await post(admin, single(math.id, { status: 'active', difficulty: 3 }));
+    await post(admin, single(math.id, { difficulty: 2 }));
+    const arch = (await post(admin, single(math.id, { difficulty: 2 }))).body.data.id;
+    await act(admin, arch, 'archive');
+    await post(admin, {
+      topicId: topicOf[math.id],
+      type: 'essay',
+      content: [{ type: 'text', text: 'Insho' }],
+    });
+
+    const r = await stats(admin);
+    expect(r.status).toBe(200);
+    expect(r.body.data).toEqual({
+      total: 5,
+      byStatus: { draft: 2, active: 2, archived: 1 },
+      byDifficulty: { 1: 1, 2: 3, 3: 1 },
+      byType: { single: 4, multi: 0, short: 0, essay: 1 },
+    });
+    const a = (await stats(admin, '?status=active')).body.data;
+    expect(a.total).toBe(2);
+    expect(a.byStatus).toEqual({ draft: 2, active: 2, archived: 1 });
+    expect(a.byDifficulty).toEqual({ 1: 1, 2: 0, 3: 1 });
+    expect((await stats(admin, `?topicId=${math2Topic}`)).body.data.total).toBe(0);
+    expect((await stats(admin, `?subjectId=${phys.id}`)).body.data.total).toBe(0);
+  });
+
+  it("boshqa maktab, begona (ulashilmagan) va o'chirilgan savol kirmaydi", async () => {
+    await post(tm, single(math.id));
+    await post(admin, single(math.id, { status: 'active' })); // tm ko'rmaydi
+    const gone = (await post(tm, single(math.id))).body.data.id;
+    await del(tm, gone);
+    expect((await stats(tm)).body.data.total).toBe(1);
+    expect((await stats(admin)).body.data.total).toBe(2);
+    expect((await stats(otherAdmin)).body.data.total).toBe(0);
+    expect((await stats(root, '', other.id)).body.data.total).toBe(0);
+    expect((await stats(tp)).body.data.total).toBe(0);
+  });
+
+  it('ruxsatsiz 403, tokensiz 401', async () => {
+    expect((await stats(plain)).status).toBe(403);
+    expect((await request(app).get('/api/v1/exams/questions/stats')).status).toBe(401);
+  });
+});

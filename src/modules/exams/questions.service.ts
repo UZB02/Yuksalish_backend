@@ -233,6 +233,33 @@ async function teachersOfSubject(schoolId: string, subjectId: string): Promise<S
 
 // ---------- Servis ----------
 
+/**
+ * Ro'yxat va statistika uchun yagona filtr (ko'rinish doirasi + so'rov filtrlari).
+ * `withStatus=false` bo'lsa `status` filtri qo'shilmaydi (statistikada byStatus uchun).
+ */
+function listFilter(
+  actor: Actor,
+  schoolId: string,
+  scope: ExamScope,
+  q: ListQuery,
+  withStatus: boolean,
+): Record<string, unknown>[] {
+  const and = visibilityFilter(actor, schoolId, scope);
+  if (q.subjectId) and.push({ subjectId: q.subjectId });
+  if (q.difficulty) and.push({ difficulty: q.difficulty });
+  if (q.type) and.push({ type: q.type });
+  if (withStatus && q.status) and.push({ status: q.status });
+  if (q.shared) {
+    and.push({ authorId: { $ne: actor.id } });
+    and.push({ $or: sharedWithClauses(actor, scope) });
+  }
+  if (q.mine) and.push({ authorId: actor.id });
+  else if (q.authorId) and.push({ authorId: q.authorId });
+  if (q.topicId) and.push({ topicId: q.topicId });
+  if (q.search) and.push({ 'content.text': new RegExp(escapeRegex(q.search), 'i') });
+  return and;
+}
+
 export const questionsService = {
   /**
    * Fan kartalari. O'qituvchi: faqat o'zi o'qitadigan fanlar. Ma'muriyat: maktabning faol fanlari +
@@ -294,22 +321,7 @@ export const questionsService = {
 
   async list(ctx: Ctx, schoolId: string, q: ListQuery) {
     const scope = await resolveExamScope(ctx.actor, schoolId);
-    const and = visibilityFilter(ctx.actor, schoolId, scope);
-    if (q.subjectId) and.push({ subjectId: q.subjectId });
-    if (q.difficulty) and.push({ difficulty: q.difficulty });
-    if (q.type) and.push({ type: q.type });
-    if (q.status) and.push({ status: q.status });
-    if (q.shared) {
-      and.push({ authorId: { $ne: ctx.actor.id } });
-      and.push({ $or: sharedWithClauses(ctx.actor, scope) });
-    }
-    if (q.mine) and.push({ authorId: ctx.actor.id });
-    else if (q.authorId) and.push({ authorId: q.authorId });
-    if (q.topicId) and.push({ topicId: q.topicId });
-    if (q.search) {
-      and.push({ 'content.text': new RegExp(escapeRegex(q.search), 'i') });
-    }
-    const filter = { $and: and };
+    const filter = { $and: listFilter(ctx.actor, schoolId, scope, q, true) };
     const [docs, total] = await Promise.all([
       Question.find(filter)
         .select('-answer') // ro'yxatda javob kaliti hech qachon yuklanmaydi
@@ -329,6 +341,54 @@ export const questionsService = {
         ),
       ),
       meta: buildMeta(q.page, q.limit, total),
+    };
+  },
+
+  /**
+   * Statistika qatori. Ko'rinish/filtr qoidasi ro'yxat bilan bir xil (`listFilter`), pagination yo'q.
+   * byStatus: status filtrisiz (hamma holat bo'yicha). total/byDifficulty/byType: joriy status
+   * filtri bilan (status berilmasa hammasi). Bitta $facet; indeks: schoolId+subjectId/topicId+status.
+   */
+  async stats(ctx: Ctx, schoolId: string, q: ListQuery) {
+    const scope = await resolveExamScope(ctx.actor, schoolId);
+    const base = listFilter(ctx.actor, schoolId, scope, q, false);
+    const [r] = await Question.aggregate<{
+      status: { _id: string; n: number }[];
+      difficulty: { _id: number; n: number }[];
+      type: { _id: string; n: number }[];
+    }>([
+      { $match: { $and: base } },
+      {
+        $facet: {
+          status: [{ $group: { _id: '$status', n: { $sum: 1 } } }],
+          difficulty: [
+            ...(q.status ? [{ $match: { status: q.status } }] : []),
+            { $group: { _id: '$difficulty', n: { $sum: 1 } } },
+          ],
+          type: [
+            ...(q.status ? [{ $match: { status: q.status } }] : []),
+            { $group: { _id: '$type', n: { $sum: 1 } } },
+          ],
+        },
+      },
+    ]);
+    const pick = (rows: { _id: string | number; n: number }[] | undefined, key: string | number) =>
+      rows?.find((x) => x._id === key)?.n ?? 0;
+    const byDifficulty = { 1: pick(r?.difficulty, 1), 2: pick(r?.difficulty, 2), 3: pick(r?.difficulty, 3) };
+    return {
+      total: byDifficulty[1] + byDifficulty[2] + byDifficulty[3],
+      byStatus: {
+        draft: pick(r?.status, 'draft'),
+        active: pick(r?.status, 'active'),
+        archived: pick(r?.status, 'archived'),
+      },
+      byDifficulty,
+      byType: {
+        single: pick(r?.type, 'single'),
+        multi: pick(r?.type, 'multi'),
+        short: pick(r?.type, 'short'),
+        essay: pick(r?.type, 'essay'),
+      },
     };
   },
 
