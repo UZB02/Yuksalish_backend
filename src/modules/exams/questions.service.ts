@@ -357,7 +357,8 @@ export const questionsService = {
       difficulty: { _id: number; n: number }[];
       type: { _id: string; n: number }[];
     }>([
-      { $match: { $and: base } },
+      // aggregate find kabi turlarni o'girmaydi: string ID (schoolId, topicId, authorId...) ObjectId ga cast qilinadi
+      { $match: Question.find({ $and: base }).cast(Question) },
       {
         $facet: {
           status: [{ $group: { _id: '$status', n: { $sum: 1 } } }],

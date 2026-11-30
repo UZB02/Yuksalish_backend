@@ -796,6 +796,10 @@ describe('GET /exams/questions/stats', () => {
     expect(a.byStatus).toEqual({ draft: 2, active: 2, archived: 1 });
     expect(a.byDifficulty).toEqual({ 1: 1, 2: 0, 3: 1 });
     expect((await stats(admin, `?topicId=${math2Topic}`)).body.data.total).toBe(0);
+    // Regressiya: string ID lar aggregate'da ObjectId ga cast qilinishi kerak (aks holda hammasi 0)
+    expect((await stats(admin, `?topicId=${topicOf[math.id]}`)).body.data.total).toBe(5);
+    expect((await stats(admin, `?subjectId=${math.id}`)).body.data.total).toBe(5);
+    expect((await stats(admin, '?mine=true')).body.data.total).toBe(5);
     expect((await stats(admin, `?subjectId=${phys.id}`)).body.data.total).toBe(0);
   });
 
