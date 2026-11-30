@@ -24,7 +24,13 @@ import {
 import { pasteCommitBody, pasteService, pastePreviewBody } from './import/import.paste.service';
 import { buildWordTemplate } from './import/import.template';
 import { requireExamsEnabled, requireQuestionsAccess } from './exams.gate';
-import { bulkStatusBody, listQuery, updateBody, type ListQuery } from './questions.schema';
+import {
+  bulkSharingBody,
+  bulkStatusBody,
+  listQuery,
+  updateBody,
+  type ListQuery,
+} from './questions.schema';
 import { reorderBody, topicBody, topicPatchBody, topicsService } from './topics.service';
 import { questionsService } from './questions.service';
 import { blocksRouter } from './blocks/blocks.routes';
@@ -137,6 +143,14 @@ examsRouter.post(
   validate({ body: bulkStatusBody }),
   asyncHandler(async (req, res) => {
     ok(res, await questionsService.bulkStatus(getCtx(req), sid(req), req.body));
+  }),
+);
+
+examsRouter.post(
+  '/questions/bulk-sharing',
+  validate({ body: bulkSharingBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await questionsService.bulkSharing(getCtx(req), sid(req), req.body));
   }),
 );
 

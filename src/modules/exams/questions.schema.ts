@@ -224,3 +224,18 @@ export const bulkStatusBody = z
     path: ['ids'],
   });
 export type BulkStatusBody = z.infer<typeof bulkStatusBody>;
+
+/** Ommaviy ulashish: aynan bittasi `ids` yoki `topicId`; sharing bitta savoldagi sxema bilan bir xil. */
+export const bulkSharingBody = z
+  .object({
+    ids: z.array(objectIdSchema).min(1).max(500).optional(),
+    topicId: objectIdSchema.optional(),
+    fromStatus: z.enum(QUESTION_STATUSES).optional(),
+    sharing: sharingSchema,
+  })
+  .strict()
+  .refine((v) => !!v.ids !== !!v.topicId, {
+    message: 'Aynan bittasi berilishi kerak: ids yoki topicId',
+    path: ['ids'],
+  });
+export type BulkSharingBody = z.infer<typeof bulkSharingBody>;

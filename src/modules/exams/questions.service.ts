@@ -25,6 +25,7 @@ import {
 } from './questions.dto';
 import {
   questionInput,
+  type BulkSharingBody,
   type BulkStatusBody,
   type ListQuery,
   type QuestionInput,
@@ -116,7 +117,7 @@ async function assertSubjectUsable(scope: ExamScope, schoolId: string, subjectId
 type Blk = { type: string; assetId?: unknown };
 
 /** 'users' ulashishi: tanlanganlar shu maktabning faol o'qituvchilari bo'lishi shart */
-async function assertSharingUsers(schoolId: string, input: QuestionInput) {
+async function assertSharingUsers(schoolId: string, input: Pick<QuestionInput, 'sharing'>) {
   const ids = input.sharing.userIds;
   if (!ids.length) return;
   const found = await User.countDocuments({
@@ -375,7 +376,11 @@ export const questionsService = {
     ]);
     const pick = (rows: { _id: string | number; n: number }[] | undefined, key: string | number) =>
       rows?.find((x) => x._id === key)?.n ?? 0;
-    const byDifficulty = { 1: pick(r?.difficulty, 1), 2: pick(r?.difficulty, 2), 3: pick(r?.difficulty, 3) };
+    const byDifficulty = {
+      1: pick(r?.difficulty, 1),
+      2: pick(r?.difficulty, 2),
+      3: pick(r?.difficulty, 3),
+    };
     return {
       total: byDifficulty[1] + byDifficulty[2] + byDifficulty[3],
       byStatus: {
@@ -548,6 +553,71 @@ export const questionsService = {
     }
     await audit(ctx, schoolId, 'exam.question.bulk_status', body.topicId ?? 'ids', null, {
       toStatus: body.toStatus,
+      fromStatus: body.fromStatus ?? null,
+      mode: body.ids ? 'ids' : 'topic',
+      updated,
+      unchanged,
+      skipped: skipped.length,
+    });
+    return { updated, unchanged, skipped };
+  },
+
+  /**
+   * Ommaviy ulashish (`sharing.mode/userIds`): bulkStatus bilan bir xil tanlash, ruxsat (canEditDoc) va
+   * `skipped` qoidalari. Sharing bitta savol PATCH dagidek tekshiriladi (assertSharingUsers). Ulashish
+   * VERSIONED emas: versiya oshmaydi, savollarda alohida tarix yozuvi yo'q (faqat audit), shuning uchun
+   * ommaviyda ham bitta jamlangan audit yozuvi yetarli (yakka PATCH audit'i ham faqat changed ro'yxati).
+   */
+  async bulkSharing(ctx: Ctx, schoolId: string, body: BulkSharingBody) {
+    const scope = await resolveExamScope(ctx.actor, schoolId);
+    await assertSharingUsers(schoolId, { sharing: body.sharing });
+    const and = visibilityFilter(ctx.actor, schoolId, scope);
+    if (body.ids) and.push({ _id: { $in: uniq(body.ids).map((x) => new Types.ObjectId(x)) } });
+    if (body.topicId) and.push({ topicId: new Types.ObjectId(body.topicId) });
+    if (body.fromStatus) and.push({ status: body.fromStatus });
+    const docs = await Question.find({ $and: and }).limit(MAX_BULK + 1);
+    if (docs.length > MAX_BULK) {
+      throw AppError.validation(`Bir martada ${MAX_BULK} tadan ko'p savol o'zgartirib bo'lmaydi`, [
+        { path: 'topicId', message: 'Filtrni toraytiring yoki bir necha bosqichda bajaring' },
+      ]);
+    }
+    const skipped: { id: string; reason: string }[] = [];
+    const found = new Set(docs.map((d) => d.id as string));
+    for (const id of uniq(body.ids ?? [])) {
+      if (!found.has(id)) skipped.push({ id, reason: 'Savol topilmadi' });
+    }
+    const target = stable(body.sharing);
+    const okIds: Types.ObjectId[] = [];
+    let unchanged = 0;
+    for (const d of docs) {
+      if (!canEditDoc(ctx.actor, scope, d)) {
+        skipped.push({
+          id: d.id as string,
+          reason: "Faqat muallif yoki ma'muriyat o'zgartira oladi",
+        });
+        continue;
+      }
+      if (stable(sharingOf(d)) === target) {
+        unchanged++;
+        continue;
+      }
+      okIds.push(d._id as Types.ObjectId);
+    }
+    let updated = 0;
+    if (okIds.length) {
+      const r = await Question.updateMany(
+        {
+          schoolId,
+          isDeleted: { $ne: true },
+          _id: { $in: okIds },
+          ...(scope.all ? {} : { authorId: ctx.actor.id }),
+        },
+        { $set: { sharing: body.sharing } },
+      );
+      updated = r.modifiedCount;
+    }
+    await audit(ctx, schoolId, 'exam.question.bulk_sharing', body.topicId ?? 'ids', null, {
+      sharing: body.sharing,
       fromStatus: body.fromStatus ?? null,
       mode: body.ids ? 'ids' : 'topic',
       updated,

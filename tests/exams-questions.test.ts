@@ -820,3 +820,120 @@ describe('GET /exams/questions/stats', () => {
     expect((await request(app).get('/api/v1/exams/questions/stats')).status).toBe(401);
   });
 });
+
+describe('POST /exams/questions/bulk-sharing', () => {
+  const bulk = (token: string, body: unknown, schoolId?: string) =>
+    request(app)
+      .post('/api/v1/exams/questions/bulk-sharing')
+      .set(hdr(token, schoolId))
+      .send(body as object);
+  const mk = async (token: string, subjectId: string, extra: Record<string, unknown> = {}) =>
+    (await post(token, single(subjectId, { status: 'active', ...extra }))).body.data.id as string;
+  const sharingOfDb = async (id: string) => (await Question.findById(id).lean())?.sharing;
+
+  it('ids bilan: muallif ulashadi, qayta qo`llansa unchanged, private ga qaytadi', async () => {
+    const a = await mk(tm, math.id);
+    const b = await mk(tm, math.id);
+    const r = await bulk(tm, { ids: [a, b], sharing: { mode: 'subject' } });
+    expect(r.status).toBe(200);
+    expect(r.body.data).toEqual({ updated: 2, unchanged: 0, skipped: [] });
+    expect(await sharingOfDb(a)).toMatchObject({ mode: 'subject', userIds: [] });
+    const again = await bulk(tm, { ids: [a, b], sharing: { mode: 'subject' } });
+    expect(again.body.data).toEqual({ updated: 0, unchanged: 2, skipped: [] });
+    const back = await bulk(tm, { ids: [a, b], sharing: { mode: 'private' } });
+    expect(back.body.data.updated).toBe(2);
+    expect((await sharingOfDb(b))?.mode).toBe('private');
+    const ver = await Question.findById(a).lean();
+    expect(ver?.version).toBe(1); // ulashish versiyani oshirmaydi
+    expect(await AuditLog.countDocuments({ action: 'exam.question.bulk_sharing' })).toBe(3);
+  });
+
+  it('topicId bilan: faqat shu mavzu (fromStatus filtri bilan)', async () => {
+    const inTopic = await mk(tm, math.id);
+    const draft = await mk(tm, math.id, { status: 'draft' });
+    const otherTopic = (
+      await post(tm, { ...single(math.id, { status: 'active' }), topicId: math2Topic })
+    ).body.data.id as string;
+    const r = await bulk(tm, {
+      topicId: topicOf[math.id],
+      fromStatus: 'active',
+      sharing: { mode: 'subject' },
+    });
+    expect(r.body.data).toEqual({ updated: 1, unchanged: 0, skipped: [] });
+    expect((await sharingOfDb(inTopic))?.mode).toBe('subject');
+    expect((await sharingOfDb(draft))?.mode).toBe('private');
+    expect((await sharingOfDb(otherTopic))?.mode).toBe('private');
+  });
+
+  it("o'qituvchi begona savolni ulasholmaydi (skipped), admin har qanday savolni", async () => {
+    const adminQ = await mk(admin, math.id, { sharing: { mode: 'subject', userIds: [] } });
+    const hidden = await mk(admin, math.id); // private: tm ko'rmaydi
+    const r = await bulk(tm, { ids: [adminQ, hidden], sharing: { mode: 'private' } });
+    expect(r.status).toBe(200);
+    expect(r.body.data.updated).toBe(0);
+    const reasons = Object.fromEntries(
+      r.body.data.skipped.map((s: { id: string; reason: string }) => [s.id, s.reason]),
+    );
+    expect(reasons[adminQ]).toMatch(/muallif/);
+    expect(reasons[hidden]).toBe('Savol topilmadi');
+    expect((await sharingOfDb(adminQ))?.mode).toBe('subject');
+    const tmQ = await mk(tm, math.id);
+    const a = await bulk(admin, { ids: [tmQ, adminQ], sharing: { mode: 'subject' } });
+    expect(a.body.data).toEqual({ updated: 1, unchanged: 1, skipped: [] });
+    expect((await sharingOfDb(tmQ))?.mode).toBe('subject');
+  });
+
+  it("boshqa maktab savoli tegilmaydi; boshqa maktab o'qituvchisi 'users' da rad etiladi", async () => {
+    const id = await mk(tm, math.id);
+    const foreign = await makeUser({ username: 'ft', role: 'teacher', schoolId: other.id });
+    const bad = await bulk(tm, { ids: [id], sharing: { mode: 'users', userIds: [foreign.id] } });
+    expect(bad.status).toBe(400);
+    expect((await sharingOfDb(id))?.mode).toBe('private');
+    const r = await bulk(otherAdmin, { ids: [id], sharing: { mode: 'subject' } });
+    expect(r.body.data.updated).toBe(0);
+    expect(r.body.data.skipped).toEqual([{ id, reason: 'Savol topilmadi' }]);
+    expect((await sharingOfDb(id))?.mode).toBe('private');
+    const t = await bulk(otherAdmin, { topicId: topicOf[math.id], sharing: { mode: 'subject' } });
+    expect(t.body.data).toEqual({ updated: 0, unchanged: 0, skipped: [] });
+    expect((await sharingOfDb(id))?.mode).toBe('private');
+  });
+
+  it("ulashilgandan keyin fan o'qituvchisi ro'yxatda ko'radi, 'users' faqat tanlangan", async () => {
+    const tm2 = await makeUser({ username: 'tm2b', role: 'teacher', schoolId: school.id });
+    const c = await makeClass(school.id, year.id, '8-B');
+    await assignSubject(school.id, c as never, math.id, tm2.id);
+    const t2 = (await login('tm2b')).token;
+    const id = await mk(tm, math.id);
+    const ids = (token: string) => list(token).then((r) => (r.body.data as Doc[]).map((x) => x.id));
+    expect(await ids(t2)).not.toContain(id);
+    await bulk(tm, { ids: [id], sharing: { mode: 'subject' } });
+    expect(await ids(t2)).toContain(id);
+    await bulk(tm, { ids: [id], sharing: { mode: 'private' } });
+    expect(await ids(t2)).not.toContain(id);
+    await bulk(tm, { ids: [id], sharing: { mode: 'users', userIds: [tPhys.id] } });
+    expect(await ids(tp)).toContain(id);
+    expect(await ids(t2)).not.toContain(id);
+  });
+
+  it('validatsiya: ids/topicId aynan bittasi, users bo`sh, ortiqcha maydon', async () => {
+    const id = await mk(tm, math.id);
+    const sh = { mode: 'subject' };
+    expect((await bulk(tm, { sharing: sh })).status).toBe(400);
+    expect((await bulk(tm, { ids: [id], topicId: topicOf[math.id], sharing: sh })).status).toBe(
+      400,
+    );
+    expect((await bulk(tm, { ids: [id], sharing: { mode: 'users', userIds: [] } })).status).toBe(
+      400,
+    );
+    expect((await bulk(tm, { ids: [id], sharing: { mode: 'nope' } })).status).toBe(400);
+    expect((await bulk(tm, { ids: [id], sharing: sh, extra: 1 })).status).toBe(400);
+  });
+
+  it('ruxsatsiz 403, tokensiz 401', async () => {
+    const body = { ids: ['64b000000000000000000001'], sharing: { mode: 'subject' } };
+    expect((await bulk(plain, body)).status).toBe(403);
+    expect(
+      (await request(app).post('/api/v1/exams/questions/bulk-sharing').send(body)).status,
+    ).toBe(401);
+  });
+});
