@@ -9,6 +9,12 @@ import {
 } from './attendance.settings';
 import { EXAMS_DEFAULTS, EXAMS_KEY, examsValuesSchema, guardExamsWrite } from './exams.settings';
 import {
+  PARENTS_DEFAULTS,
+  PARENTS_KEY,
+  normalizeParents,
+  parentsValuesSchema,
+} from './parents.settings';
+import {
   TELEGRAM_DEFAULTS,
   TELEGRAM_KEY,
   normalizeTelegram,
@@ -127,6 +133,14 @@ export const SETTING_DEFS: Record<string, SettingDef> = {
     normalize: normalizeTelegram,
     validateMerged: validateTelegram,
     ...attendanceAccess,
+  },
+  // Ota-ona kabineti: faqat superadmin yozadi (writeRoles standarti), reytingga ta'sir qilmaydi
+  [PARENTS_KEY]: {
+    key: PARENTS_KEY,
+    defaults: PARENTS_DEFAULTS as unknown as Obj,
+    valuesSchema: parentsValuesSchema,
+    normalize: normalizeParents,
+    validateMerged: () => undefined,
   },
   // Imtihon: yozish — superadmin (hammasi) yoki exams.manage li maktab admini (enabled dan tashqari).
   // Reytingni qayta hisoblashga ta'sir qilmaydi (ratings.events faqat scoring/rating/attendance).

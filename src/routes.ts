@@ -3,6 +3,7 @@ import { academicYearsRouter } from './modules/academic-years/academic-years.rou
 import { authRouter } from './modules/auth/auth.routes';
 import { behaviorTypesRouter } from './modules/behavior-types/behavior-types.routes';
 import { brandingRouter } from './modules/branding/branding.routes';
+import { parentsRouter } from './modules/parents/parents.routes';
 import { publicRouter } from './modules/public/public.routes';
 import { ratingsRouter } from './modules/ratings/ratings.routes';
 import './modules/ratings/ratings.events';
@@ -57,3 +58,4 @@ apiRouter.use('/journal', journalRouter);
 apiRouter.use('/timetable', timetableRouter);
 apiRouter.use('/telegram', telegramRouter);
 apiRouter.use('/exams', examsRouter);
+apiRouter.use('/parents', parentsRouter);

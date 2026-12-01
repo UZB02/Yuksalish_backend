@@ -5,6 +5,7 @@ import { School } from '../../models/School';
 import { isId } from '../../utils/helpers';
 import { auditService } from '../audit/audit.service';
 import { PUBLIC_KEY, type PublicSettings } from './public.settings';
+import { PARENTS_DEFAULTS, PARENTS_KEY, type ParentsSettings } from './parents.settings';
 import { RATING_KEY, type RatingSettings } from './rating.settings';
 import { SETTING_DEFS, mergeLayers, type SettingDef } from './registry';
 import { SCORING_KEY, type ScoringSettings } from './scoring.settings';
@@ -39,6 +40,11 @@ export const settingsService = {
     settingsService.getEffective<RatingSettings>(RATING_KEY, schoolId),
   getEffectivePublic: (schoolId?: string | null) =>
     settingsService.getEffective<PublicSettings>(PUBLIC_KEY, schoolId),
+  /** Ota-ona sozlamasi; absenceNotify (sayoz birlashtirish) standart bilan to'ldiriladi */
+  async getEffectiveParents(schoolId?: string | null): Promise<ParentsSettings> {
+    const s = await settingsService.getEffective<ParentsSettings>(PARENTS_KEY, schoolId);
+    return { ...s, absenceNotify: { ...PARENTS_DEFAULTS.absenceNotify, ...s.absenceNotify } };
+  },
   /** Faqat global qatlam (umumiy reyting uchun) */
   getGlobal: <T>(key: string) => settingsService.getEffective<T>(key, null),
 

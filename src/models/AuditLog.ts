@@ -10,6 +10,9 @@ export interface IAuditLog {
   before: unknown;
   after: unknown;
   ip: string | null;
+  /** Harakat egasi turi. Eski yozuvlarda yo'q = 'user'. 'parent' bo'lsa userId null, egasi `actorId` da */
+  actorType?: 'user' | 'parent';
+  actorId?: Types.ObjectId | null;
   createdAt: Date;
 }
 
@@ -23,6 +26,8 @@ const auditLogSchema = new Schema<IAuditLog>(
     before: { type: Schema.Types.Mixed, default: null },
     after: { type: Schema.Types.Mixed, default: null },
     ip: { type: String, default: null },
+    actorType: { type: String, enum: ['user', 'parent'], default: 'user' },
+    actorId: { type: Schema.Types.ObjectId, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

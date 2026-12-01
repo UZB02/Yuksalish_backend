@@ -1,0 +1,65 @@
+import { HydratedDocument, Schema, model } from 'mongoose';
+
+export const PARENT_LOCALES = ['uz-Latn', 'uz-Cyrl', 'ru'] as const;
+export type ParentLocale = (typeof PARENT_LOCALES)[number];
+
+export interface IParentTelegram {
+  chatId: number | null;
+  username: string | null;
+  linkedAt: Date | null;
+}
+
+/**
+ * Ota-ona hisobi. Maktabga bog'lanmagan (global): telefon yagona kalit.
+ * Admin dunyosidagi `User` dan ATAYIN ajratilgan (docs/OTA_ONA_REJA.md, 4.1).
+ */
+export interface IParent {
+  /** Normallashtirilgan `+998XXXXXXXXX` (normalizeUzPhone) */
+  phone: string;
+  fullName: string;
+  /** Admin yaratgan, hali faollashtirilmagan ota-onada yo'q */
+  passwordHash?: string;
+  isActive: boolean;
+  /** Parol o'zgarishi / bloklashda oshadi: eski access tokenlar yaroqsiz bo'ladi */
+  tokenVersion: number;
+  failedLoginCount: number;
+  lockUntil: Date | null;
+  lastLoginAt: Date | null;
+  activatedAt: Date | null;
+  termsAcceptedAt: Date | null;
+  locale: ParentLocale;
+  telegram: IParentTelegram;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export type ParentDoc = HydratedDocument<IParent>;
+
+const parentSchema = new Schema<IParent>(
+  {
+    phone: { type: String, required: true, unique: true, trim: true },
+    fullName: { type: String, required: true, trim: true },
+    passwordHash: { type: String, select: false },
+    isActive: { type: Boolean, default: true },
+    tokenVersion: { type: Number, default: 0 },
+    failedLoginCount: { type: Number, default: 0 },
+    lockUntil: { type: Date, default: null },
+    lastLoginAt: { type: Date, default: null },
+    activatedAt: { type: Date, default: null },
+    termsAcceptedAt: { type: Date, default: null },
+    locale: { type: String, enum: PARENT_LOCALES, default: 'uz-Latn' },
+    telegram: {
+      // chatId tasodifan API ga chiqib ketmasligi uchun select:false
+      chatId: { type: Number, default: null, select: false },
+      username: { type: String, default: null },
+      linkedAt: { type: Date, default: null },
+    },
+  },
+  { timestamps: true },
+);
+
+parentSchema.index(
+  { 'telegram.chatId': 1 },
+  { unique: true, partialFilterExpression: { 'telegram.chatId': { $type: 'number' } } },
+);
+
+export const Parent = model<IParent>('Parent', parentSchema);

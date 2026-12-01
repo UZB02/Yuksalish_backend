@@ -29,6 +29,8 @@ export const listQuery = z.object({
   classId: objectIdSchema.optional(),
   status: z.enum(STUDENT_STATUSES).optional(),
   search: z.string().trim().max(100).optional(),
+  /** Ota-ona telefoni bo'yicha filtr: missing = yo'q, present = bor (ota-ona kabineti P1 qoldig'i) */
+  parentPhone: z.enum(['missing', 'present']).optional(),
 });
 
 export const createBody = z.object({

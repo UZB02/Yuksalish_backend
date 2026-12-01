@@ -18,9 +18,13 @@ import {
 } from './middlewares/rateLimiters';
 import { sanitize } from './middlewares/sanitize';
 import { examClientRouter } from './modules/exam-client/exam-client.routes';
+import { parentRouter } from './modules/parent/parent.routes';
+import { parentAuthRouter } from './modules/parent-auth/parent-auth.routes';
 import { photosRouter } from './modules/photos/photos.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { apiRouter } from './routes';
+
+const PARENT_PATH_RE = /^\/api\/v1\/parent(-auth)?(\/|$)/;
 
 export function createApp(): Express {
   const app = express();
@@ -41,7 +45,11 @@ export function createApp(): Express {
     credentials: false,
     methods: ['GET', 'HEAD', 'OPTIONS'],
   });
+  // Ota-ona kabineti (/api/v1/parent va /api/v1/parent-auth; `/api/v1/parents` ADMIN yo'li, bunga kirmaydi):
+  // alohida origin ro'yxati (PARENT_CORS_ORIGINS), cookie bilan. Admin CORS_ORIGINS ga qo'shilmaydi
+  const parentCors = cors({ origin: env.parentCorsOrigins, credentials: true });
   app.use((req, res, next) => {
+    if (PARENT_PATH_RE.test(req.path)) return parentCors(req, res, next);
     // Exam-client: bir origin (Caddy), CORS sarlavhalari qo'yilmaydi (admin credentials-CORS ostiga tushmaydi)
     if (req.path.startsWith('/api/v1/exam-client')) return next();
     if (req.path.startsWith('/api/v1/public')) return publicCors(req, res, next);
@@ -65,6 +73,9 @@ export function createApp(): Express {
   // Exam-client apiLimiter dan oldin (maktab NAT'i): urinish tokeni bo'yicha o'z limiterlari bilan.
   // Hozircha bo'sh joy (placeholder): har qanday so'rov 404 (E4 da to'ldiriladi)
   app.use('/api/v1/exam-client', examClientIpLimiter, examClientLimiter, examClientRouter);
+  // Ota-ona kabineti apiLimiter dan oldin: o'z limiterlari bilan (login: telefon+IP, activate: IP ...)
+  app.use('/api/v1/parent-auth', parentAuthRouter);
+  app.use('/api/v1/parent', parentRouter);
   app.use('/api/v1', apiLimiter, apiRouter);
 
   app.use(notFound);

@@ -102,6 +102,13 @@ const SEEDERS: Record<string, Seeder> = {
   }),
   ratings: ({ sid }) => ({ schoolId: sid, scope: 'student', refId: oid(), periodKey: 'p' }),
   ratingStates: ({ sid }) => ({ kind: 'school', schoolId: sid, periodKey: 'p' }),
+  parentInvites: ({ sid, tag }) => ({
+    schoolId: sid,
+    studentId: oid(),
+    codeHash: `ph-${tag}`,
+    expiresAt: FUTURE,
+  }),
+  parentLinks: ({ sid }) => ({ schoolId: sid, parentId: oid(), studentId: oid(), source: 'admin' }),
   photos: ({ sid }) => ({
     schoolId: sid,
     ownerType: 'student',

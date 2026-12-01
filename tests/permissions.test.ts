@@ -213,6 +213,7 @@ describe('Ruxsatlar (permissions)', () => {
       'exams.manage',
       'exams.grade',
       'exams.results',
+      'parents.manage',
     ]);
     expect(res.body.data[0]).toEqual(
       expect.objectContaining({

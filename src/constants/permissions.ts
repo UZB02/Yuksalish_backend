@@ -148,6 +148,12 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
     label: "Imtihon natijalarini ko'rish",
     roles: ['school_admin', 'teacher'],
   },
+  {
+    key: 'parents.manage',
+    group: 'Ota-onalar',
+    label: "Ota-onalar hisobi va farzandlarga bog'lashni boshqarish",
+    roles: ['school_admin'],
+  },
 ];
 
 export const ALL_PERMISSION_KEYS = PERMISSION_CATALOG.map((p) => p.key);

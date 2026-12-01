@@ -22,6 +22,9 @@ const schema = z.object({
   ENABLE_DOCS: z.string().optional(),
   // Ochiq (public) frontend originlari; bo'sh bo'lsa CORS_ORIGINS ishlatiladi
   PUBLIC_CORS_ORIGINS: z.string().default(''),
+  // Ota-ona kabineti originlari (/api/v1/parent*). Bo'sh = hech qaysi origin ruxsat etilmaydi. Admin CORS_ORIGINS ga qo'shilmaydi
+  PARENT_CORS_ORIGINS: z.string().default(''),
+  PARENT_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().positive().default(30),
   PUBLIC_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(120),
   // Rejalashtirilgan vazifalar (reytingni kechasi qayta hisoblash)
   JOBS_ENABLED: bool.default(true),
@@ -78,6 +81,9 @@ export const env = {
   publicCorsOrigins: (parsed.data.PUBLIC_CORS_ORIGINS || parsed.data.CORS_ORIGINS)
     .split(',')
     .map((x) => x.trim())
+    .filter(Boolean),
+  parentCorsOrigins: parsed.data.PARENT_CORS_ORIGINS.split(',')
+    .map((s) => s.trim())
     .filter(Boolean),
   corsOrigins: parsed.data.CORS_ORIGINS.split(',')
     .map((s) => s.trim())

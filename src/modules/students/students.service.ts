@@ -106,7 +106,14 @@ export const studentsService = {
   async list(
     actor: Actor,
     schoolId: string,
-    q: { classId?: string; status?: StudentStatus; search?: string; page: number; limit: number },
+    q: {
+      classId?: string;
+      status?: StudentStatus;
+      search?: string;
+      parentPhone?: 'missing' | 'present';
+      page: number;
+      limit: number;
+    },
   ) {
     const filter: Record<string, unknown> = { schoolId, isDeleted: false };
     if (q.status) filter.status = q.status;
@@ -117,6 +124,12 @@ export const studentsService = {
     if (q.search) {
       const re = new RegExp(escapeRegex(q.search), 'i');
       filter.$or = [{ fullName: re }, { studentCode: re }];
+    }
+    // $or qidiruv bilan to'qnashmasin: alohida shart ($and ichida)
+    if (q.parentPhone === 'missing') {
+      filter.$and = [{ $or: [{ parentPhone: null }, { parentPhone: '' }] }];
+    } else if (q.parentPhone === 'present') {
+      filter.parentPhone = { $nin: [null, ''] };
     }
     const [docs, total] = await Promise.all([
       Student.find(filter)

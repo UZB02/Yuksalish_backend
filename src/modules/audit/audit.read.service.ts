@@ -98,6 +98,8 @@ export const auditReadService = {
         after: after.value,
         truncated: before.truncated || after.truncated,
         ip: d.ip ?? null,
+        actorType: d.actorType ?? 'user',
+        actorId: d.actorId ? String(d.actorId) : null,
       };
     });
     return { items, meta: buildMeta(q.page, q.limit, total) };

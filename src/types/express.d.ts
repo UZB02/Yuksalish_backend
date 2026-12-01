@@ -10,10 +10,19 @@ export interface AuthUser {
   permissions: string[];
 }
 
+/** authenticateParent qo'yadi (ota-ona kabineti). `req.user` bilan HECH QACHON birga bo'lmaydi */
+export interface AuthParent {
+  id: string;
+  phone: string;
+  fullName: string;
+  locale: string;
+}
+
 declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
+      parent?: AuthParent;
       /** Tenant middleware aniqlagan maktab */
       schoolId?: string;
     }

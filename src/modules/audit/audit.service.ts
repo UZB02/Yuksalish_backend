@@ -11,6 +11,9 @@ export interface AuditEntry {
   before?: unknown;
   after?: unknown;
   ip?: string | null;
+  /** 'parent' bo'lsa userId e'tiborga olinmaydi (null yoziladi), harakat egasi actorId da */
+  actorType?: 'user' | 'parent';
+  actorId?: string | null;
 }
 
 const toOid = (v?: string | null) =>
@@ -21,7 +24,7 @@ export const auditService = {
   async log(e: AuditEntry): Promise<void> {
     try {
       await AuditLog.create({
-        userId: toOid(e.userId),
+        userId: e.actorType === 'parent' ? null : toOid(e.userId),
         schoolId: toOid(e.schoolId),
         action: e.action,
         entity: e.entity,
@@ -29,6 +32,7 @@ export const auditService = {
         before: e.before ?? null,
         after: e.after ?? null,
         ip: e.ip ?? null,
+        ...(e.actorType === 'parent' ? { actorType: 'parent', actorId: toOid(e.actorId) } : {}),
       });
     } catch (err) {
       logger.error({ err, action: e.action }, 'Audit yozilmadi');

@@ -20,6 +20,7 @@ export default defineConfig({
       // Fayl+kalit sinovlari: bo'sh joy chegarasi o'chiq (alohida testda yoqiladi)
       EXAM_FILES_MIN_FREE_MB: '0',
       CORS_ORIGINS: 'http://localhost:5173',
+      PARENT_CORS_ORIGINS: 'http://localhost:5180',
     },
   },
 });

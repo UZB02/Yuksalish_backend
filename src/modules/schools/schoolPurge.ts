@@ -19,6 +19,8 @@ import { ExamTemplate } from '../../models/ExamTemplate';
 import { ExamTopic } from '../../models/ExamTopic';
 import { ImportSession } from '../../models/ImportSession';
 import { LessonOverride } from '../../models/LessonOverride';
+import { ParentInvite } from '../../models/ParentInvite';
+import { ParentLink } from '../../models/ParentLink';
 import { PasswordResetCode } from '../../models/PasswordResetCode';
 import { Photo } from '../../models/Photo';
 import { Question } from '../../models/Question';
@@ -123,6 +125,10 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchool('ratingDailyRanks', "Reyting kunlik o'rinlari", RatingDailyRank),
   bySchool('ratings', 'Reyting snapshotlari', Rating),
   bySchool('ratingStates', 'Reyting holati', RatingState),
+  // Ota-ona kabineti: linklar va taklif kodlari maktabga tegishli. Parent (global hisob) o'chirilmaydi:
+  // u boshqa maktablardagi farzandlarga ham bog'langan bo'lishi mumkin
+  bySchool('parentInvites', 'Ota-ona taklif kodlari', ParentInvite),
+  bySchool('parentLinks', "Ota-ona <-> o'quvchi bog'lanishlari", ParentLink),
   // Fayllar va import
   bySchool('photos', "Rasmlar (o'quvchi/o'qituvchi)", Photo),
   bySchool('importSessions', 'Import sessiyalari', ImportSession),
@@ -169,6 +175,10 @@ export const SWEEP_KEYS = [
 export const PURGE_EXEMPT: Record<string, string> = {
   School: "O'chirish ketma-ketligining eng OXIRGI qadami (schools.delete.ts)",
   TelegramBotConfig: "Platforma darajasida yagona hujjat (maktabga bog'lanmagan)",
+  Parent:
+    "Global ota-ona hisobi (maktabga bog'lanmagan): boshqa maktablardagi farzandlarga ham bog'langan bo'lishi mumkin. Maktabga tegishli ParentLink/ParentInvite o'chiriladi",
+  ParentRefreshToken:
+    "Ota-ona sessiyalari (parentId bo'yicha, maktabga bog'lanmagan); TTL bilan o'zi o'chadi",
   ExamJoinGuard:
     "Imtihonga kirishdagi noto'g'ri urinishlar hisoblagichi: maktabga bog'lanmagan (kod/IP kaliti), TTL bilan o'zi o'chadi",
 };
