@@ -66,3 +66,6 @@ export const statsStudentsQuery = z.object({
   filter: z.enum(['no_parent', 'not_activated', 'no_telegram', 'no_phone']).optional(),
   ...paginationQuery,
 });
+
+export const importConfirmBody = z.object({ importId: z.string().min(1).max(64) });
+export const importParams = z.object({ importId: z.string().min(1).max(64) });

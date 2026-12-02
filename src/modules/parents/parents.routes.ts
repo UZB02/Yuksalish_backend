@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
+import { AppError } from '../../core/errors';
 import { asyncHandler } from '../../core/asyncHandler';
 import { getCtx } from '../../core/context';
 import { created, ok } from '../../core/response';
@@ -8,12 +9,17 @@ import { parentPhoneChangeLimiter } from '../../middlewares/rateLimiters';
 import { tenant } from '../../middlewares/tenant';
 import { validate } from '../../middlewares/validate';
 import { fromPhoneService } from './from-phone';
+import { uploadXlsx } from '../students/students.upload';
+import { buildParentsTemplate } from './parents-import.excel';
+import { parentsImportService } from './parents-import.service';
 import {
   addBody,
   bulkInviteBody,
   classParams,
   fromPhoneConfirmBody,
   fromPhonePreviewBody,
+  importConfirmBody,
+  importParams,
   inviteBody,
   linkParams,
   listQuery,
@@ -85,6 +91,55 @@ parentsRouter.get(
   asyncHandler(async (req, res) => {
     const { items, meta } = await svc.listLinks(schoolOf(req), req.query as never);
     ok(res, items, meta);
+  }),
+);
+
+// Excel import (preview/confirm): statik yo'llar parametrli yo'llardan oldin
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const sendXlsx = (res: Response, filename: string, buf: Buffer) => {
+  res.set({
+    'Content-Type': XLSX_MIME,
+    'Content-Disposition': `attachment; filename="${filename}"`,
+    'Content-Length': String(buf.length),
+    'Cache-Control': 'no-store',
+  });
+  res.send(buf);
+};
+parentsRouter.get(
+  '/import/template',
+  asyncHandler(async (_req, res) => {
+    sendXlsx(res, 'ota-onalar-shablon.xlsx', await buildParentsTemplate());
+  }),
+);
+parentsRouter.post(
+  '/import/preview',
+  uploadXlsx,
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw AppError.validation('Fayl yuklanmagan', [
+        { path: 'file', message: "'file' maydoni majburiy" },
+      ]);
+    }
+    ok(res, await parentsImportService.preview(getCtx(req), schoolOf(req), req.file));
+  }),
+);
+parentsRouter.post(
+  '/import/confirm',
+  validate({ body: importConfirmBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await parentsImportService.confirm(getCtx(req), schoolOf(req), req.body.importId));
+  }),
+);
+parentsRouter.get(
+  '/import/:importId/errors',
+  validate({ params: importParams }),
+  asyncHandler(async (req, res) => {
+    const buf = await parentsImportService.errorsFile(
+      getCtx(req),
+      schoolOf(req),
+      req.params.importId as string,
+    );
+    sendXlsx(res, 'ota-onalar-import-xatolar.xlsx', buf);
   }),
 );
 

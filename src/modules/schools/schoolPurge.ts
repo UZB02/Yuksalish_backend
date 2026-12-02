@@ -19,6 +19,7 @@ import { ExamTemplate } from '../../models/ExamTemplate';
 import { ExamTopic } from '../../models/ExamTopic';
 import { ImportSession } from '../../models/ImportSession';
 import { LessonOverride } from '../../models/LessonOverride';
+import { ParentImportSession } from '../../models/ParentImportSession';
 import { ParentInvite } from '../../models/ParentInvite';
 import { ParentLink } from '../../models/ParentLink';
 import { ParentGradeJob } from '../../models/ParentGradeJob';
@@ -136,6 +137,7 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   // Fayllar va import
   bySchool('photos', "Rasmlar (o'quvchi/o'qituvchi)", Photo),
   bySchool('importSessions', 'Import sessiyalari', ImportSession),
+  bySchool('parentImportSessions', 'Ota-onalar import sessiyalari', ParentImportSession),
   // Akademik tuzilma
   bySchool('students', "O'quvchilar", Student),
   bySchool('classes', 'Sinflar', ClassModel),
