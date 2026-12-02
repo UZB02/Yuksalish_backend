@@ -14,3 +14,6 @@ mongo-data/
 
 # Test fayllari (EXAM_FILES_DIR standart joyi): hech qachon commit qilinmaydi
 /data/
+
+# Prod replica set keyfile va boshqa sirlar: hech qachon commit qilinmaydi
+deploy/secrets/

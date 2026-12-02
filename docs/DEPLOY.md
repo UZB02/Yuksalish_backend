@@ -243,6 +243,57 @@ docker compose exec -T mongo sh -c \
 docker compose restart api
 ```
 
+## 9a. MongoDB replica set ga o'tish (moliya F0)
+
+Moliya bo'limi (jurnal + qoldiq bitta tranzaksiyada) uchun Mongo bitta tugunli replica set bo'lishi shart. Ma'lumot saqlanadi, lekin Mongo qayta turg'iziladi: **kutilgan to'xtash 5-10 daqiqa** (sayt shu vaqt ishlamaydi; tunda bajaring). Kod tayyor fayllar: `docker-compose.replset.yml` (override), `.gitignore` da `deploy/secrets/`.
+
+> Faqat MAVJUD bazada (`mongo-init.js` faqat bo'sh bazada birinchi ishga tushganda ishlaydi, ilova foydalanuvchisi allaqachon yaratilgan). Yangi bo'sh serverda avval oddiy `docker-compose.prod.yml` bilan ishga tushiring, keyin shu qadamlarni bajaring.
+
+```bash
+cd /opt/yuksalish/Yuksalish_backend
+```
+
+1. **Yangi zaxira** va hajmini ko'rish:
+   ```bash
+   ./deploy/backup.sh && ls -lh /var/backups/yuksalish | tail -3
+   ```
+   Zaxirani boshqa joyga ham ko'chiring (8-bo'lim). Zaxirasiz davom etmang.
+2. **Kalit fayl** (replica a'zolari/auth uchun; mongo konteyneri `mongodb` = uid 999 sifatida o'qiydi):
+   ```bash
+   mkdir -p deploy/secrets
+   openssl rand -base64 756 > deploy/secrets/mongo-keyfile
+   chmod 400 deploy/secrets/mongo-keyfile
+   sudo chown 999:999 deploy/secrets/mongo-keyfile
+   ```
+3. **api ni to'xtatish** (yozuv bo'lmasin): `docker compose -f docker-compose.prod.yml stop api web`
+4. **mongo ni override bilan qayta turg'izish** (ma'lumot volume da qoladi):
+   ```bash
+   docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml up -d mongo
+   docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml logs --tail=30 mongo
+   ```
+   Hozircha `unhealthy` bo'lishi normal (rs hali initsializatsiya qilinmagan). `keyFile` ruxsat xatosi chiqsa: 2-qadamdagi egasi/ruxsatni tekshiring.
+5. **Initsializatsiya** (root bilan):
+   ```bash
+   docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml exec mongo sh -c \
+     'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --quiet --eval "rs.initiate({_id:\"rs0\",members:[{_id:0,host:\"mongo:27017\"}]})"'
+   # 10-20 soniyadan keyin:
+   docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml exec mongo sh -c \
+     'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --quiet --eval "rs.status().members.map(m=>m.stateStr)"'
+   ```
+   Kutilgan natija: `[ 'PRIMARY' ]`. Mongo `healthy` bo'ladi.
+6. **api va web ni override bilan turg'izish**, so'ng tekshirish:
+   ```bash
+   docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml up -d --build
+   docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml exec -T api node -e "fetch('http://127.0.0.1:4000/health').then(r=>console.log(r.status))"
+   ```
+   Admin panelga kirib, ma'lumotlar (o'quvchilar, baholar) joyidaligini tekshiring.
+7. **Keyingi deploylar** doim ikkala fayl bilan (override siz `up` mongo ni standalone qilib qayta turg'izadi):
+   ```bash
+   docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml up -d --build
+   ```
+   **Eslatma:** `deploy/update.sh` hozircha override ni BILMAYDI (3/4-qadamda faqat `-f docker-compose.prod.yml`). Replica set ga o'tgandan keyin `update.sh` ni ishlatmang yoki uni `-f docker-compose.replset.yml` ni ham beradigan qilib yangilang (keyingi qadam, alohida o'zgarish); `backup.sh` va `.env` dagi `COMPOSE_FILE` esa o'zgartirishsiz ishlaydi (mongodump localhost ga ulanadi).
+8. **ORQAGA QAYTISH**: `docker compose -f docker-compose.prod.yml up -d mongo api web`: override siz mongo standalone qayta turadi, ma'lumot saqlanadi (replica set konfiguratsiyasi `local` bazada qoladi, zararsiz); api URI da `replicaSet` yo'q. Ma'lumot buzilgan bo'lsa: 8-bo'limdagi "Zaxiradan tiklash" bilan 1-qadamdagi zaxirani tiklang.
+
 ## 9. Yangilash (yangi versiya chiqarganda)
 
 ```bash

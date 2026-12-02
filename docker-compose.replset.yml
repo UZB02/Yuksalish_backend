@@ -1,0 +1,36 @@
+# MongoDB bitta tugunli replica set (moliya F0): docker-compose.prod.yml ustiga OVERRIDE.
+# FAQAT docs/DEPLOY.md dagi "MongoDB replica set ga o'tish" bo'limidagi qadamlar bilan ishlating:
+# fayl oddiygina `up` qilinsa, rs.initiate() qilinmagan mongo "primary" bo'lmaydi va api yiqiladi.
+# Ishlatish (ikkala fayl BIRGA, tartib muhim):
+#   docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml up -d --build
+# Kalit fayl serverda yaratiladi (gitga kirmaydi): deploy/secrets/mongo-keyfile (egasi 999:999, ruxsat 400)
+services:
+  mongo:
+    command:
+      - --replSet
+      - rs0
+      - --keyFile
+      - /etc/mongo/keyfile
+      - --bind_ip_all
+      # oplog hajmi (MB) chegaralangan: disk va RAM ortiqcha o'smasin
+      - --oplogSize
+      - '1024'
+    volumes:
+      - ./deploy/secrets/mongo-keyfile:/etc/mongo/keyfile:ro,z
+    healthcheck:
+      # primary bo'lsagina sog'lom: rs.initiate() dan oldin (yoki rs buzilsa) unhealthy
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - 'quit(db.hello().isWritablePrimary ? 0 : 1)'
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  api:
+    environment:
+      # Qiymatlar mavjud .env dan (yangi env majburiy emas); replicaSet=rs0 qo'shiladi
+      MONGODB_URI: mongodb://${MONGO_APP_USER}:${MONGO_APP_PASSWORD}@mongo:27017/yuksalish?authSource=yuksalish&replicaSet=rs0
