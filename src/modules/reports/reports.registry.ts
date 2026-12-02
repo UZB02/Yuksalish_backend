@@ -5,6 +5,11 @@ import { countRows, type ReportLayout, type ReportMeta } from './reports.layout'
 import { assertRowLimit } from './reports.params';
 import { behaviorLayout, behaviorQuery, buildBehaviorReport } from './types/behavior.report';
 import { buildClassReport, classLayout, classQuery } from './types/class.report';
+import {
+  buildParentsCoverageReport,
+  parentsCoverageLayout,
+  parentsCoverageQuery,
+} from './types/parents-coverage.report';
 import { buildSchoolReport, schoolLayout, schoolQuery } from './types/school.report';
 import { buildSchoolsReport, schoolsLayout, schoolsQuery } from './types/schools.report';
 import { buildStudentReport, studentLayout, studentQuery } from './types/student.report';
@@ -27,6 +32,11 @@ export interface ReportDef {
   teacherAllowed: boolean;
   /** Maktab konteksti kerakmi (X-School-Id / user.schoolId) */
   schoolScoped: boolean;
+  /**
+   * Berilsa, `reports.view`/`reports.export` O'RNIGA shu ruxsat talab qilinadi (ota-ona telefoni kabi
+   * maxfiy ma'lumot o'z ruxsati ostida qoladi). Faqat admin rollari.
+   */
+  permission?: string;
   /** Faqat superadmin */
   superOnly?: boolean;
   run(
@@ -126,6 +136,18 @@ export const REPORTS: ReportDef[] = [
     async run(actor, _schoolId, q) {
       const data = await buildSchoolsReport(actor, { from: q.from, to: q.to });
       return finish(data, schoolsLayout(data), { from: q.from, to: q.to });
+    },
+  },
+  {
+    key: 'parents-coverage',
+    path: '/parents-coverage',
+    schema: parentsCoverageQuery,
+    teacherAllowed: false,
+    schoolScoped: true,
+    permission: 'parents.manage',
+    async run(_actor, schoolId) {
+      const data = await buildParentsCoverageReport(schoolId as string);
+      return finish(data, parentsCoverageLayout(data), {});
     },
   },
 ];

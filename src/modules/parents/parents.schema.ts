@@ -60,3 +60,9 @@ export const phoneChangeBody = z
     message: 'Raqamlar bir xil emas',
     path: ['phoneConfirm'],
   });
+
+export const statsStudentsQuery = z.object({
+  classId: objectIdSchema.optional(),
+  filter: z.enum(['no_parent', 'not_activated', 'no_telegram', 'no_phone']).optional(),
+  ...paginationQuery,
+});

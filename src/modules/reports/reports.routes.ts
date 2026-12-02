@@ -51,12 +51,13 @@ function guards(def: ReportDef, exporting: boolean): RequestHandler[] {
     : def.teacherAllowed
       ? (['superadmin', 'school_admin', 'teacher'] as const)
       : (['superadmin', 'school_admin'] as const);
-  const chain: RequestHandler[] = [
-    authorize(...roles),
-    requirePermission(exporting ? 'reports.export' : 'reports.view'),
-  ];
-  // Eksportda ko'rish ruxsati ham shart
-  if (exporting) chain.splice(1, 0, requirePermission('reports.view'));
+  const chain: RequestHandler[] = [authorize(...roles)];
+  if (def.permission) chain.push(requirePermission(def.permission));
+  else {
+    chain.push(requirePermission(exporting ? 'reports.export' : 'reports.view'));
+    // Eksportda ko'rish ruxsati ham shart
+    if (exporting) chain.splice(1, 0, requirePermission('reports.view'));
+  }
   if (def.schoolScoped) chain.push(tenant);
   return chain;
 }
@@ -105,7 +106,12 @@ for (const def of REPORTS) {
         after: { type: def.key, format, params: r.params, rowCount: r.rowCount },
         ip: ctx.ip,
       });
-      send(res, safeFileName(r.layout.fileBase, q.from, q.to, format), format, buf);
+      send(res, safeFileName(
+          r.layout.fileBase,
+          q.from ?? r.layout.meta.period.from,
+          q.to ?? r.layout.meta.period.to,
+          format,
+        ), format, buf);
     }),
   );
 }

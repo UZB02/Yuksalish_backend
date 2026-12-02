@@ -19,11 +19,13 @@ import {
   listQuery,
   parentParams,
   phoneChangeBody,
+  statsStudentsQuery,
   studentParams,
   updateLinkBody,
 } from './parents.schema';
 import { parentPhoneService } from './parent-phone.service';
 import { parentsAdminService as svc } from './parents.service';
+import { parentsStatsService } from './parents.stats';
 
 /**
  * Admin: ota-onalar hisobi va bog'lash (/api/v1/parents). Faqat superadmin / `parents.manage` li maktab admini,
@@ -59,6 +61,22 @@ parentsRouter.use((_req, res, next) => {
 });
 
 const schoolOf = (req: { schoolId?: string }) => req.schoolId as string;
+
+// Qamrov hisoboti (faol o'quvchilar bo'yicha). '/stats' pastdagi parametrli yo'llar bilan to'qnashmaydi
+parentsRouter.get(
+  '/stats',
+  asyncHandler(async (req, res) => {
+    ok(res, await parentsStatsService.stats(schoolOf(req)));
+  }),
+);
+parentsRouter.get(
+  '/stats/students',
+  validate({ query: statsStudentsQuery }),
+  asyncHandler(async (req, res) => {
+    const { items, meta } = await parentsStatsService.students(schoolOf(req), req.query as never);
+    ok(res, items, meta);
+  }),
+);
 
 // Maktab linklari ro'yxati (eng yangi birinchi)
 parentsRouter.get(
