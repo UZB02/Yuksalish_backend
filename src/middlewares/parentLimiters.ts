@@ -14,6 +14,7 @@ export interface ParentLimiterOptions {
   loginPhoneLimit?: number;
   loginIpLimit?: number;
   activateIpLimit?: number;
+  tokenLoginIpLimit?: number;
   refreshIpLimit?: number;
   refreshTokenLimit?: number;
   apiIpLimit?: number;
@@ -50,6 +51,8 @@ export function createParentLimiters(o: ParentLimiterOptions = {}) {
     loginIp: make(o.loginIpLimit ?? 30, (req) => `pli:${ipKey(req)}`),
     /** Faollashtirish: IP bo'yicha 5/15 daq (kodni taxmin qilishga qarshi) */
     activateIp: make(o.activateIpLimit ?? 5, (req) => `pa:${ipKey(req)}`),
+    /** Telegram /kirish tokeni bilan kirish: IP bo'yicha 20/15 daq */
+    tokenLoginIp: make(o.tokenLoginIpLimit ?? 20, (req) => `ptl:${ipKey(req)}`),
     refreshIp: make(o.refreshIpLimit ?? 300, (req) => `pri:${ipKey(req)}`),
     /** Refresh: cookie xeshi bo'yicha 20/daq; cookie yo'q so'rov faqat IP limiterga tushadi */
     refreshToken: rateLimit({

@@ -108,6 +108,8 @@ export async function handleIncoming(msg: IncomingMessage): Promise<string | nul
  * handleIncoming o'zgarishsiz qoladi.
  */
 export async function handleIncomingRich(msg: IncomingMessage): Promise<string | BotReply | null> {
+  // Contact xabarlari faqat ota-onalar botiga tegishli: xodim boti avvalgidek e'tiborsiz qoldiradi
+  if (msg.contact) return null;
   if (msg.chatType === 'private') {
     const m = /^\/([A-Za-z_]+)(?:@\w+)?/.exec(msg.text.trim());
     if (m && m[1]!.toLowerCase() === 'sozlamalar') return settingsCommandReply(msg.chatId);

@@ -10,7 +10,7 @@ import {
   clearParentRefreshCookie,
   setParentRefreshCookie,
 } from './parent-cookie';
-import { activateBody, changePasswordBody, loginBody } from './parent-auth.schema';
+import { activateBody, changePasswordBody, loginBody, tokenLoginBody } from './parent-auth.schema';
 import { parentAuthService } from './parent-auth.service';
 
 /**
@@ -41,6 +41,21 @@ parentAuthRouter.post(
   asyncHandler(async (req, res) => {
     const { accessToken, refreshToken, parent } = await parentAuthService.login(
       req.body,
+      reqMeta(req),
+    );
+    setParentRefreshCookie(res, refreshToken);
+    ok(res, { accessToken, parent });
+  }),
+);
+
+// Telegram bot `/kirish` havolasidagi bir martalik token bilan kirish
+parentAuthRouter.post(
+  '/token-login',
+  limiters.tokenLoginIp,
+  validate({ body: tokenLoginBody }),
+  asyncHandler(async (req, res) => {
+    const { accessToken, refreshToken, parent } = await parentAuthService.tokenLogin(
+      req.body.token,
       reqMeta(req),
     );
     setParentRefreshCookie(res, refreshToken);

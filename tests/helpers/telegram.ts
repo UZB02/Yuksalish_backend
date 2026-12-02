@@ -8,9 +8,12 @@ import {
   type TelegramClient,
 } from '../../src/modules/telegram/telegram.client';
 import { telegramManager } from '../../src/modules/telegram/telegram.manager';
+import { parentTelegramManager } from '../../src/modules/telegram/telegram.parent-manager';
 
 export const VALID_TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_x';
 export const OTHER_TOKEN = '987654321:BBHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_y';
+/** Ota-onalar boti tokeni (xodim botidan boshqa bot id) */
+export const PARENT_TOKEN = '555000111:CCHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_z';
 
 export interface CommandCall {
   op: 'set' | 'delete';
@@ -36,6 +39,7 @@ export class FakeTelegram {
   failCommands = false;
   validTokens = new Map<string, BotInfo>([
     [VALID_TOKEN, { username: 'yuksalish_test_bot', name: 'Yuksalish Test' }],
+    [PARENT_TOKEN, { username: 'yuksalish_parents_bot', name: 'Yuksalish Ota-onalar' }],
   ]);
   networkDown = false;
   failStart: Error | null = null;
@@ -89,10 +93,13 @@ export class FakeTelegram {
 
   install() {
     telegramManager.setClientFactory(this.factory);
+    parentTelegramManager.setClientFactory(this.factory);
   }
 }
 
 export async function uninstallTelegram() {
   await telegramManager.stop();
   telegramManager.setClientFactory(null);
+  await parentTelegramManager.stop();
+  parentTelegramManager.setClientFactory(null);
 }

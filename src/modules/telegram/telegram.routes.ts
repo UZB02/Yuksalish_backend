@@ -7,6 +7,7 @@ import { authenticate } from '../../middlewares/authenticate';
 import { authorize } from '../../middlewares/authorize';
 import { telegramLinkLimiter } from '../../middlewares/rateLimiters';
 import { validate } from '../../middlewares/validate';
+import { telegramParentConfigService } from './telegram.parent-config';
 import { telegramService } from './telegram.service';
 
 export const telegramRouter = Router();
@@ -40,6 +41,26 @@ telegramRouter.delete(
   '/config',
   authorize('superadmin'),
   asyncHandler(async (req, res) => ok(res, await telegramService.deleteConfig(getCtx(req)))),
+);
+
+// ---- Ota-onalar boti sozlamasi (faqat superadmin; xodim boti sozlamasidan mustaqil) ----
+telegramRouter.get(
+  '/parents-config',
+  authorize('superadmin'),
+  asyncHandler(async (_req, res) => ok(res, await telegramParentConfigService.get())),
+);
+telegramRouter.put(
+  '/parents-config',
+  authorize('superadmin'),
+  validate({ body: configBody }),
+  asyncHandler(async (req, res) =>
+    ok(res, await telegramParentConfigService.update(getCtx(req), req.body)),
+  ),
+);
+telegramRouter.delete(
+  '/parents-config',
+  authorize('superadmin'),
+  asyncHandler(async (req, res) => ok(res, await telegramParentConfigService.remove(getCtx(req)))),
 );
 
 // ---- Joriy foydalanuvchi ----

@@ -1,4 +1,4 @@
-import { Bot, GrammyError, HttpError, InlineKeyboard } from 'grammy';
+import { Bot, GrammyError, HttpError, InlineKeyboard, Keyboard } from 'grammy';
 import { env } from '../../config/env';
 import { logger } from '../../core/logger';
 
@@ -7,11 +7,23 @@ export interface BotInfo {
   name: string;
 }
 
+/** Telegram `contact` xabari (faqat ota-onalar boti ishlatadi) */
+export interface IncomingContact {
+  phoneNumber: string;
+  /** Kontakt egasining Telegram id si (kontaktda Telegram hisobi bo'lmasa yo'q) */
+  userId: number | null;
+}
+
 export interface IncomingMessage {
   chatId: number;
   chatType: string;
   text: string;
   username: string | null;
+  /** Xabarni yuborgan Telegram foydalanuvchisi (ixtiyoriy: eski chaqiruvlar bermaydi) */
+  fromId?: number | null;
+  contact?: IncomingContact;
+  /** Xabar boshqa joydan forward qilingan */
+  forwarded?: boolean;
 }
 
 export interface InlineButton {
@@ -24,6 +36,10 @@ export interface InlineButton {
 export interface BotReply {
   text: string;
   keyboard?: InlineButton[][];
+  /** Reply-keyboard: telefon raqamini ulashish tugmasi (`request_contact`), matni shu */
+  contactButton?: string;
+  /** Reply-keyboard ni olib tashlaydi (`remove_keyboard`) */
+  removeKeyboard?: boolean;
 }
 
 export interface IncomingCallback {
@@ -112,6 +128,17 @@ function toInlineKeyboard(rows: InlineButton[][]): InlineKeyboard {
   return kb;
 }
 
+function replyMarkupOf(r: BotReply) {
+  if (r.keyboard) return { reply_markup: toInlineKeyboard(r.keyboard) };
+  if (r.contactButton) {
+    return {
+      reply_markup: new Keyboard().requestContact(r.contactButton).oneTime().resized(),
+    };
+  }
+  if (r.removeKeyboard) return { reply_markup: { remove_keyboard: true as const } };
+  return {};
+}
+
 export const grammyClientFactory: ClientFactory = (token) => {
   if (env.isTest) {
     throw new Error('Test muhitida haqiqiy Telegram klienti ishlatilmaydi');
@@ -143,6 +170,8 @@ export const grammyClientFactory: ClientFactory = (token) => {
           chatType: ctx.chat.type,
           text: ctx.message.text,
           username: ctx.from?.username ?? null,
+          fromId: ctx.from?.id ?? null,
+          forwarded: ctx.message.forward_origin !== undefined,
         });
         if (reply) {
           const r = typeof reply === 'string' ? { text: reply } : reply;
@@ -150,7 +179,28 @@ export const grammyClientFactory: ClientFactory = (token) => {
           await ctx.reply(r.text, {
             parse_mode: 'HTML',
             link_preview_options: { is_disabled: true },
-            ...(r.keyboard ? { reply_markup: toInlineKeyboard(r.keyboard) } : {}),
+            ...replyMarkupOf(r),
+          });
+        }
+      });
+      // Contact (telefon raqami) xabarlari. Xodim boti ularni e'tiborsiz qoldiradi (handler null qaytaradi)
+      bot.on('message:contact', async (ctx) => {
+        const c = ctx.message.contact;
+        const reply = await onMessage({
+          chatId: ctx.chat.id,
+          chatType: ctx.chat.type,
+          text: '',
+          username: ctx.from?.username ?? null,
+          fromId: ctx.from?.id ?? null,
+          contact: { phoneNumber: c.phone_number, userId: c.user_id ?? null },
+          forwarded: ctx.message.forward_origin !== undefined,
+        });
+        if (reply) {
+          const r = typeof reply === 'string' ? { text: reply } : reply;
+          await ctx.reply(r.text, {
+            parse_mode: 'HTML',
+            link_preview_options: { is_disabled: true },
+            ...replyMarkupOf(r),
           });
         }
       });

@@ -29,6 +29,8 @@ export interface IParent {
   termsAcceptedAt: Date | null;
   locale: ParentLocale;
   telegram: IParentTelegram;
+  /** Telegram contact orqali raqam egaligi tasdiqlangan payt (ixtiyoriy; eski hujjatlarda yo'q = tasdiqlanmagan) */
+  phoneVerifiedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -47,6 +49,7 @@ const parentSchema = new Schema<IParent>(
     activatedAt: { type: Date, default: null },
     termsAcceptedAt: { type: Date, default: null },
     locale: { type: String, enum: PARENT_LOCALES, default: 'uz-Latn' },
+    phoneVerifiedAt: { type: Date, default: null },
     telegram: {
       // chatId tasodifan API ga chiqib ketmasligi uchun select:false
       chatId: { type: Number, default: null, select: false },

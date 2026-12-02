@@ -8,8 +8,8 @@ import { telegramManager } from './telegram.manager';
 
 export const TELEGRAM_MAX_LEN = 4096;
 export const MAX_ATTEMPTS = 5;
-const BATCH = 50; // ~2s da bir marta => ~25 xabar/soniya
-const CLEANUP_MS = 30 * 86_400_000;
+export const BATCH = 50; // ~2s da bir marta => ~25 xabar/soniya
+export const CLEANUP_MS = 30 * 86_400_000;
 
 /** Matnni 4096 belgilik bo'laklarga ajratadi: iloji bo'lsa qator oxirida, bo'lmasa qattiq kesadi */
 export function splitMessage(text: string, limit = TELEGRAM_MAX_LEN): string[] {
@@ -103,7 +103,7 @@ export const telegramNotify = {
   enqueueMany,
 };
 
-const backoffMs = (attempts: number) => Math.min(15_000 * 2 ** (attempts - 1), 60 * 60_000);
+export const backoffMs = (attempts: number) => Math.min(15_000 * 2 ** (attempts - 1), 60 * 60_000);
 
 export interface ProcessResult {
   sent: number;

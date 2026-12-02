@@ -5,7 +5,11 @@ import { handleIncomingRich } from './telegram.bot';
 import {
   grammyClientFactory,
   TelegramApiError,
+  type BotReply,
+  type CallbackResult,
   type ClientFactory,
+  type IncomingCallback,
+  type IncomingMessage,
   type TelegramClient,
 } from './telegram.client';
 import { syncAllLinkedCommands } from './telegram.commands';
@@ -70,7 +74,19 @@ export async function resolveToken(): Promise<ResolvedToken> {
   };
 }
 
-class TelegramManager {
+/** Bot nusxasi sozlamasi: token manbai, xabar ishlovchisi va ishga tushgandan keyingi qadam */
+export interface ManagerOptions {
+  /** Log uchun nom ('staff' | 'parents') */
+  name: string;
+  resolve: () => Promise<ResolvedToken>;
+  onMessage: (m: IncomingMessage) => Promise<string | BotReply | null>;
+  onCallback?: (c: IncomingCallback) => Promise<CallbackResult | null>;
+  /** Bot ishga tushgach fonda chaqiriladi (menyu buyruqlari). Xatosi botni to'xtatmaydi */
+  onStarted?: (client: TelegramClient) => Promise<void>;
+}
+
+export class TelegramManager {
+  constructor(private readonly opts: ManagerOptions) {}
   private factory: ClientFactory = grammyClientFactory;
   private client: TelegramClient | null = null;
   private chain: Promise<void> = Promise.resolve();
@@ -128,9 +144,9 @@ class TelegramManager {
     this.botName = null;
     let r: ResolvedToken;
     try {
-      r = await resolveToken();
+      r = await this.opts.resolve();
     } catch (err) {
-      logger.error({ err }, 'Telegram sozlamasini o‘qib bo‘lmadi');
+      logger.error({ err, bot: this.opts.name }, 'Telegram sozlamasini o‘qib bo‘lmadi');
       return this.fail('Sozlamani o‘qib bo‘lmadi');
     }
     if (!r.configured || !r.enabled) return;
@@ -139,7 +155,7 @@ class TelegramManager {
     try {
       const client = this.factory(r.token);
       const info = await client.start(
-        handleIncomingRich,
+        this.opts.onMessage,
         (err) => {
           // Polling halokatli to'xtadi (masalan, boshqa nusxa ham polling qilyapti)
           if (this.client === client) {
@@ -147,19 +163,11 @@ class TelegramManager {
             this.fail(`Bot to'xtadi: ${err.message}`);
           }
         },
-        handleSettingsCallback,
+        this.opts.onCallback,
       );
       this.client = client;
       this.status = 'running';
-      // Default menyu, so'ng ulangan chatlarni rolga moslab fonda qayta sinxronlash
-      void (async () => {
-        try {
-          await client.setCommands?.(BOT_COMMANDS);
-        } catch (err) {
-          logger.warn({ err: String(err) }, 'Telegram buyruqlarini o‘rnatib bo‘lmadi');
-        }
-        await syncAllLinkedCommands();
-      })();
+      if (this.opts.onStarted) void this.opts.onStarted(client).catch(() => undefined);
       this.botUsername = info.username;
       this.botName = info.name;
       logger.info({ bot: info.username }, 'Telegram bot ishga tushdi');
@@ -176,4 +184,19 @@ class TelegramManager {
   }
 }
 
-export const telegramManager = new TelegramManager();
+/** Xodim boti (hozirgi xatti-harakat o'zgarmaydi) */
+export const telegramManager = new TelegramManager({
+  name: 'staff',
+  resolve: resolveToken,
+  onMessage: handleIncomingRich,
+  onCallback: handleSettingsCallback,
+  // Default menyu, so'ng ulangan chatlarni rolga moslab fonda qayta sinxronlash
+  onStarted: async (client) => {
+    try {
+      await client.setCommands?.(BOT_COMMANDS);
+    } catch (err) {
+      logger.warn({ err: String(err) }, 'Telegram buyruqlarini o‘rnatib bo‘lmadi');
+    }
+    await syncAllLinkedCommands();
+  },
+});

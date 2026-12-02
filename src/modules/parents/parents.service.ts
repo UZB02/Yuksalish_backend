@@ -36,7 +36,7 @@ async function toLinkDtos(links: ParentLinkDoc[]) {
   const adminIds = uniq(links.map((l) => (l.createdBy ? String(l.createdBy) : '')).filter(Boolean));
   const [parents, admins] = await Promise.all([
     Parent.find({ _id: { $in: parentIds } })
-      .select('fullName phone isActive activatedAt lastLoginAt telegram.linkedAt')
+      .select('fullName phone isActive activatedAt lastLoginAt phoneVerifiedAt telegram.linkedAt')
       .lean(),
     User.find({ _id: { $in: adminIds } })
       .select('fullName')
@@ -66,6 +66,7 @@ async function toLinkDtos(links: ParentLinkDoc[]) {
             activated: !!p.activatedAt,
             lastLoginAt: p.lastLoginAt ?? null,
             telegramLinked: !!p.telegram?.linkedAt,
+            phoneVerifiedAt: p.phoneVerifiedAt ?? null,
           }
         : null,
     };

@@ -3,10 +3,11 @@ import type { Ctx } from '../../core/context';
 import { TelegramBotConfig } from '../../models/TelegramBotConfig';
 import { User } from '../../models/User';
 import { auditService } from '../audit/audit.service';
-import { TelegramApiError } from './telegram.client';
+import { TelegramApiError, type TelegramClient } from './telegram.client';
 import { encryptToken } from './telegram.crypto';
 import { issueLinkToken, unlinkUser } from './telegram.link.service';
 import { resolveToken, telegramManager, TOKEN_REENTER_MESSAGE } from './telegram.manager';
+import { resolveParentToken } from './telegram.parent-manager';
 import { enqueueMany } from './telegram.outbox';
 
 export const TOKEN_RE = /^\d+:[A-Za-z0-9_-]{30,}$/;
@@ -56,13 +57,19 @@ export async function getConfigDto(): Promise<ConfigDto> {
   };
 }
 
-const badToken = (message = BAD_TOKEN_MESSAGE) =>
+export const badToken = (message = BAD_TOKEN_MESSAGE) =>
   AppError.validation("Ma'lumotlar noto'g'ri", [{ path: 'token', message }]);
 
-async function verifyToken(token: string) {
+/** Token tegishli bot id si (':' dan oldingi qism): bir xil bot ikki marta polling qila olmaydi (409) */
+export const botIdOf = (token: string) => token.split(':')[0] ?? '';
+
+export async function verifyToken(
+  token: string,
+  manager: { createClient(token: string): TelegramClient } = telegramManager,
+) {
   if (!TOKEN_RE.test(token)) throw badToken();
   try {
-    return await telegramManager.createClient(token).getMe();
+    return await manager.createClient(token).getMe();
   } catch (err) {
     if (err instanceof TelegramApiError && !err.network) throw badToken();
     throw AppError.badGateway(
@@ -79,6 +86,11 @@ export const telegramService = {
     const set: Record<string, unknown> = { updatedBy: ctx.actor.id };
     if (body.token !== undefined) {
       const info = await verifyToken(body.token);
+      // Ota-onalar boti bilan bir xil token bo'lmasin (bitta tokenda ikki polling — 409 Conflict)
+      const parents = await resolveParentToken();
+      if (parents.token && botIdOf(parents.token) === botIdOf(body.token)) {
+        throw badToken('Bu token ota-onalar botiga kiritilgan. Boshqa bot tokenini kiriting');
+      }
       Object.assign(set, {
         tokenEnc: encryptToken(body.token),
         tokenLast4: body.token.slice(-4),

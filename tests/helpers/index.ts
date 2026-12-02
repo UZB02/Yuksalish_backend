@@ -30,7 +30,9 @@ import { ImportSession } from '../../src/models/ImportSession';
 import { Parent } from '../../src/models/Parent';
 import { ParentInvite } from '../../src/models/ParentInvite';
 import { ParentLink } from '../../src/models/ParentLink';
+import { ParentLoginToken } from '../../src/models/ParentLoginToken';
 import { ParentRefreshToken } from '../../src/models/ParentRefreshToken';
+import { ParentTelegramOutbox } from '../../src/models/ParentTelegramOutbox';
 import { ExamAsset } from '../../src/models/ExamAsset';
 import { ExamFile } from '../../src/models/ExamFile';
 import { Photo } from '../../src/models/Photo';
@@ -95,6 +97,8 @@ const ALL_MODELS: { init(): Promise<unknown>; deleteMany(f: object): PromiseLike
   ParentLink,
   ParentInvite,
   ParentRefreshToken,
+  ParentLoginToken,
+  ParentTelegramOutbox,
 ];
 
 /** Har bir test fayli uchun alohida baza; har testdan oldin tozalanadi */

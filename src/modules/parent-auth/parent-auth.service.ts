@@ -9,6 +9,7 @@ import { comparePassword, dummyCompare, hashPassword } from '../../utils/passwor
 import { auditService } from '../audit/audit.service';
 import { consumeInvite, invalidInviteError, peekInvite, releaseInvite } from '../parents/invites';
 import { applyInviteLink, precheckInviteLink } from '../parents/links';
+import { redeemLoginToken } from './parent-login-token.service';
 import { toParentSelfDto } from './parent.dto';
 import { parentRefreshService } from './parent-refresh.service';
 import { signParentAccessToken } from './parent-tokens';
@@ -164,6 +165,28 @@ export const parentAuthService = {
       action: 'parent.login',
       entity: 'parent',
       entityId: parent.id,
+      ip: meta.ip,
+    });
+    return session(parent, meta);
+  },
+
+  /**
+   * Telegram `/kirish` havolasi: bir martalik token -> odatiy access + refresh (cookie). Parolsiz ota-ona ham kiradi.
+   * Token faqat Telegram-tasdiqlangan ota-onaga beriladi (parent-login-token.service.ts).
+   */
+  async tokenLogin(rawToken: string, meta: ReqMeta) {
+    const parent = await redeemLoginToken(rawToken);
+    const now = new Date();
+    parent.lastLoginAt = now;
+    if (!parent.activatedAt) parent.activatedAt = now;
+    await parent.save();
+    await auditService.log({
+      actorType: 'parent',
+      actorId: parent.id,
+      action: 'parent.login',
+      entity: 'parent',
+      entityId: parent.id,
+      after: { method: 'telegram_token' },
       ip: meta.ip,
     });
     return session(parent, meta);

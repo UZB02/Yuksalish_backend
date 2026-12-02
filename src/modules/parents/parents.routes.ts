@@ -4,6 +4,7 @@ import { getCtx } from '../../core/context';
 import { created, ok } from '../../core/response';
 import { authenticate } from '../../middlewares/authenticate';
 import { authorize, requirePermission } from '../../middlewares/authorize';
+import { parentPhoneChangeLimiter } from '../../middlewares/rateLimiters';
 import { tenant } from '../../middlewares/tenant';
 import { validate } from '../../middlewares/validate';
 import { fromPhoneService } from './from-phone';
@@ -16,9 +17,12 @@ import {
   inviteBody,
   linkParams,
   listQuery,
+  parentParams,
+  phoneChangeBody,
   studentParams,
   updateLinkBody,
 } from './parents.schema';
+import { parentPhoneService } from './parent-phone.service';
 import { parentsAdminService as svc } from './parents.service';
 
 /**
@@ -26,6 +30,20 @@ import { parentsAdminService as svc } from './parents.service';
  * o'qituvchi 403. Har servis `schoolId` bilan cheklaydi: boshqa maktab hujjati 404.
  */
 export const parentsRouter = Router();
+
+// Ota-ona telefonini o'zgartirish: FAQAT superadmin (maktab kesimi yo'q: Parent global hisob), parol bilan.
+// Quyidagi umumiy `use(...)` dan OLDIN ulanadi (u maktab admini va X-School-Id talab qiladi)
+parentsRouter.patch(
+  '/:parentId/phone',
+  authenticate,
+  authorize('superadmin'),
+  parentPhoneChangeLimiter,
+  validate({ params: parentParams, body: phoneChangeBody }),
+  asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    ok(res, await parentPhoneService.change(getCtx(req), req.params.parentId as string, req.body));
+  }),
+);
 
 parentsRouter.use(
   authenticate,

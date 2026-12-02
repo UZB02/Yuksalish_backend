@@ -89,6 +89,13 @@ export const superadminActionLimiter = perUser(
   "Urinishlar juda ko'p. Keyinroq urinib ko'ring",
 );
 
+/** Ota-ona telefonini o'zgartirish (superadmin, parol talab qiladi): soatiga 10 ta */
+export const parentPhoneChangeLimiter = perUser(
+  60 * 60_000,
+  10,
+  "Telefon o'zgartirish urinishlari juda ko'p. Keyinroq urinib ko'ring",
+);
+
 /** Parolni tiklash (ommaviy): IP bo'yicha, 15 daqiqada */
 const RESET_MSG = "Urinishlar juda ko'p. Keyinroq urinib ko'ring";
 export const passwordResetRequestIpLimiter = make(15 * 60_000, 5, RESET_MSG);

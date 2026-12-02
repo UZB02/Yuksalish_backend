@@ -45,6 +45,8 @@ services:
       EXAM_PIN_SECRET: ${EXAM_PIN_SECRET:-}
       # Kirish kartochkasida chop etiladigan imtihon sahifasi manzili (ixtiyoriy: bo'sh bo'lsa umumiy matn)
       EXAM_PUBLIC_URL: ${EXAM_PUBLIC_URL:-}
+      # Ota-ona ilovasi manzili: botdagi /kirish havolasi uchun (ixtiyoriy: bo'sh bo'lsa faqat kod matni)
+      PARENT_PUBLIC_URL: ${PARENT_PUBLIC_URL:-}
       # "Fayl + kalit" test fayllari: MongoDB'da emas, shu papkada (nomli volume exam-files). Kunlik zaxiraga (mongodump) KIRMAYDI:
       # fayllar vaqtinchalik (imtihon yopilgandan 14 kun keyin o'chadi), kalit va natijalar bazada
       EXAM_FILES_DIR: /data/exam-files

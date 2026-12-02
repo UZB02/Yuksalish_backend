@@ -46,3 +46,17 @@ export const fromPhoneConfirmBody = z.object({
   /** Preview ko'rsatgan yaratiladigan linklar soni; ma'lumot o'zgargan bo'lsa 409 */
   expected: z.number().int().min(0).max(100_000),
 });
+
+export const parentParams = z.object({ parentId: objectIdSchema });
+
+/** Telefonni o'zgartirish: yangi raqam IKKI marta, joriy superadmin paroli bilan */
+export const phoneChangeBody = z
+  .object({
+    phone: parentPhoneSchema,
+    phoneConfirm: parentPhoneSchema,
+    currentPassword: z.string().min(1, 'Joriy parolni kiriting').max(128),
+  })
+  .refine((v) => v.phone === v.phoneConfirm, {
+    message: 'Raqamlar bir xil emas',
+    path: ['phoneConfirm'],
+  });

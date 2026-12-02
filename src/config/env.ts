@@ -24,6 +24,11 @@ const schema = z.object({
   PUBLIC_CORS_ORIGINS: z.string().default(''),
   // Ota-ona kabineti originlari (/api/v1/parent*). Bo'sh = hech qaysi origin ruxsat etilmaydi. Admin CORS_ORIGINS ga qo'shilmaydi
   PARENT_CORS_ORIGINS: z.string().default(''),
+  // Ota-ona ilovasining ochiq manzili (https://parents.example.uz): botdagi /kirish havolasi uchun. Bo'sh = faqat kod matni
+  PARENT_PUBLIC_URL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().trim().url().optional(),
+  ),
   PARENT_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().positive().default(30),
   PUBLIC_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(120),
   // Rejalashtirilgan vazifalar (reytingni kechasi qayta hisoblash)

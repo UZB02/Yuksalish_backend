@@ -179,6 +179,10 @@ export const PURGE_EXEMPT: Record<string, string> = {
     "Global ota-ona hisobi (maktabga bog'lanmagan): boshqa maktablardagi farzandlarga ham bog'langan bo'lishi mumkin. Maktabga tegishli ParentLink/ParentInvite o'chiriladi",
   ParentRefreshToken:
     "Ota-ona sessiyalari (parentId bo'yicha, maktabga bog'lanmagan); TTL bilan o'zi o'chadi",
+  ParentTelegramOutbox:
+    "Ota-onalar boti navbati (parentId bo'yicha, maktabga bog'lanmagan); TTL bilan o'zi o'chadi",
+  ParentLoginToken:
+    "Ota-ona /kirish tokenlari (parentId bo'yicha, maktabga bog'lanmagan); 10 daqiqada TTL bilan o'chadi",
   ExamJoinGuard:
     "Imtihonga kirishdagi noto'g'ri urinishlar hisoblagichi: maktabga bog'lanmagan (kod/IP kaliti), TTL bilan o'zi o'chadi",
 };

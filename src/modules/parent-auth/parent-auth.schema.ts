@@ -44,3 +44,5 @@ export const claimBody = z.object({
   code: codeSchema,
   relation: relationSchema,
 });
+
+export const tokenLoginBody = z.object({ token: z.string().trim().min(10).max(128) });
