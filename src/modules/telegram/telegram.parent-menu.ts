@@ -6,6 +6,7 @@ export const PARENT_BOT_COMMANDS: BotCommand[] = [
   { command: 'farzandlar', description: 'Farzandlarim' },
   { command: 'kod', description: 'Taklif kodi bilan farzand qo‘shish' },
   { command: 'kirish', description: 'Ilovaga kirish havolasi' },
+  { command: 'sozlamalar', description: 'Xabar sozlamalari' },
   { command: 'help', description: 'Yordam' },
   { command: 'stop', description: 'Xabarlarni to‘xtatish' },
 ];

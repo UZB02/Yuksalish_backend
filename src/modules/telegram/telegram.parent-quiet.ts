@@ -9,7 +9,7 @@ export const QUIET_END_HOUR = 7;
 const TASHKENT_OFFSET_MS = 5 * 3_600_000;
 
 /** Toshkent sanasi + soat -> UTC Date */
-const tashkentAt = (date: string, hour: number) =>
+export const tashkentAt = (date: string, hour: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + (hour * 3_600_000 - TASHKENT_OFFSET_MS));
 
 /**

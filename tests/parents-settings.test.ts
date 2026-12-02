@@ -21,7 +21,7 @@ const DEFAULTS = {
   showPhoto: true,
   afterLeave: 'close',
   showPastYears: false,
-  absenceNotify: { mode: 'delayed', delayMinutes: 15 },
+  absenceNotify: { mode: 'delayed', delayMinutes: 15, endOfDayTime: '15:00' },
 };
 
 async function actors() {
@@ -79,11 +79,11 @@ describe("settings 'parents'", () => {
     expect(eff).toMatchObject({
       enabled: true,
       showComments: true,
-      absenceNotify: { mode: 'end_of_day', delayMinutes: 15 },
+      absenceNotify: { mode: 'end_of_day', delayMinutes: 15, endOfDayTime: '15:00' },
       afterLeave: 'close',
     });
     // Saqlangan qiymatda ham to'ldirilgan (normalize)
-    expect(r1.body.data.override.absenceNotify).toEqual({ mode: 'end_of_day', delayMinutes: 15 });
+    expect(r1.body.data.override.absenceNotify).toEqual({ mode: 'end_of_day', delayMinutes: 15, endOfDayTime: '15:00' });
 
     // Global yozuv ham faqat superadmin; override bor maktabga ta'sir qilmaydi
     const g = await put({ afterLeave: 'keep' }, { scope: 'global' });
@@ -100,7 +100,25 @@ describe("settings 'parents'", () => {
         .send({ scope: 'school', schoolId: school.id, values });
     expect((await put({ absenceNotify: { mode: 'sometimes' } })).status).toBe(400);
     expect((await put({ absenceNotify: { mode: 'delayed', delayMinutes: -1 } })).status).toBe(400);
+    expect((await put({ absenceNotify: { mode: 'end_of_day', endOfDayTime: '25:00' } })).status).toBe(400);
+    expect((await put({ absenceNotify: { mode: 'end_of_day', endOfDayTime: '1d:dd' } })).status).toBe(400);
     expect((await put({ afterLeave: 'forever' })).status).toBe(400);
     expect((await put({ enabled: 'yes' })).status).toBe(400);
+  });
+
+  it("to'g'ri HH:mm vaqt saqlanadi (endOfDayTime)", async () => {
+    const { school, sa } = await actors();
+    const res = await request(app)
+      .put('/api/v1/settings/parents')
+      .set(bearer(sa))
+      .send({
+        scope: 'school',
+        schoolId: school.id,
+        values: { absenceNotify: { mode: 'end_of_day', endOfDayTime: '16:30' } },
+      });
+    expect(res.status).toBe(200);
+    expect((await settingsService.getEffectiveParents(school.id)).absenceNotify.endOfDayTime).toBe(
+      '16:30',
+    );
   });
 });

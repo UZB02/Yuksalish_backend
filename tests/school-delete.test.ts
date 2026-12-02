@@ -108,6 +108,13 @@ const SEEDERS: Record<string, Seeder> = {
     codeHash: `ph-${tag}`,
     expiresAt: FUTURE,
   }),
+  parentNotifyJobs: ({ sid }) => ({
+    schoolId: sid,
+    studentId: oid(),
+    date: '2026-11-18',
+    dueAt: FUTURE,
+    cleanupAt: FUTURE,
+  }),
   parentLinks: ({ sid }) => ({ schoolId: sid, parentId: oid(), studentId: oid(), source: 'admin' }),
   photos: ({ sid }) => ({
     schoolId: sid,

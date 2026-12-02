@@ -19,6 +19,8 @@ export interface IParentLink {
   createdBy: Types.ObjectId | null;
   confirmedBy: Types.ObjectId | null;
   confirmedAt: Date | null;
+  /** Shu farzand bo'yicha Telegram xabarlari (ota-ona o'zi boshqaradi). Eski hujjatlarda yo'q = yoqilgan */
+  notify?: { attendance: boolean };
   /** Moliya uchun poydevor (docs/OTA_ONA_REJA.md, 11) */
   isPayer: boolean;
   createdAt: Date;
@@ -37,6 +39,9 @@ const parentLinkSchema = new Schema<IParentLink>(
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     confirmedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     confirmedAt: { type: Date, default: null },
+    notify: {
+      attendance: { type: Boolean, default: true },
+    },
     isPayer: { type: Boolean, default: false },
   },
   { timestamps: true },

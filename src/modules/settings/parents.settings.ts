@@ -24,7 +24,12 @@ export interface ParentsSettings {
   afterLeave: 'close' | 'keep';
   showPastYears: boolean;
   /** Ichma-ich obyekt: mergeLayers sayoz, shuning uchun normalizeParents/getParentsSettings to'ldiradi */
-  absenceNotify: { mode: (typeof ABSENCE_NOTIFY_MODES)[number]; delayMinutes: number };
+  absenceNotify: {
+    mode: (typeof ABSENCE_NOTIFY_MODES)[number];
+    delayMinutes: number;
+    /** `end_of_day` rejimida yuborish vaqti (HH:mm, Asia/Tashkent) */
+    endOfDayTime: string;
+  };
 }
 
 export const PARENTS_DEFAULTS: ParentsSettings = {
@@ -43,7 +48,7 @@ export const PARENTS_DEFAULTS: ParentsSettings = {
   showPhoto: true,
   afterLeave: 'close',
   showPastYears: false,
-  absenceNotify: { mode: 'delayed', delayMinutes: 15 },
+  absenceNotify: { mode: 'delayed', delayMinutes: 15, endOfDayTime: '15:00' },
 };
 
 export const parentsValuesSchema = z.object({
@@ -66,6 +71,10 @@ export const parentsValuesSchema = z.object({
     .object({
       mode: z.enum(ABSENCE_NOTIFY_MODES),
       delayMinutes: z.number().int().min(0).max(720).optional(),
+      endOfDayTime: z
+        .string()
+        .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+        .optional(),
     })
     .optional(),
 });

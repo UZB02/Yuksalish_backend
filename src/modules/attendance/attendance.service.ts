@@ -19,6 +19,7 @@ import { isDuplicateKeyError, isId, uniq } from '../../utils/helpers';
 import { auditService } from '../audit/audit.service';
 import { ABSENT_CATEGORIES, findAbsenceWarnings } from './absence';
 import { allowedClassIds } from '../classes/classes.service';
+import { parentEvents } from '../parent-notify/parent-notify.events';
 import { ratingEvents } from '../ratings/ratings.events';
 import type { AttendanceSettings } from '../settings/attendance.settings';
 import { ATTENDANCE_KEY } from '../settings/attendance.settings';
@@ -144,6 +145,12 @@ export async function toRecordDtos(
     };
   });
 }
+
+const recordKey = (d: AttendanceRecordDoc) => ({
+  studentId: d.studentId,
+  date: d.date,
+  lessonNo: d.lessonNo,
+});
 
 const snapshot = (d: AttendanceRecordDoc) => ({
   studentId: String(d.studentId),
@@ -348,6 +355,7 @@ export const attendanceService = {
     let updated = 0;
     let crossConflicts = 0;
     const savedAbsent: string[] = [];
+    const savedKeys: { studentId: string; date: string; lessonNo: number }[] = [];
 
     for (const item of input.items) {
       const fail = (code: ErrorCode, message: string) =>
@@ -426,6 +434,7 @@ export const attendanceService = {
           prev.updatedBy = new Types.ObjectId(ctx.actor.id);
           await prev.save();
           updated++;
+          savedKeys.push({ studentId: item.studentId, date, lessonNo });
           if (ABSENT_CATEGORIES.includes(category as never)) savedAbsent.push(item.studentId);
         } else {
           await AttendanceRecord.create({
@@ -446,6 +455,7 @@ export const attendanceService = {
             updatedBy: ctx.actor.id,
           });
           created++;
+          savedKeys.push({ studentId: item.studentId, date, lessonNo });
           if (ABSENT_CATEGORIES.includes(category as never)) savedAbsent.push(item.studentId);
         }
       } catch (e) {
@@ -482,6 +492,8 @@ export const attendanceService = {
       ip: ctx.ip,
     });
     if (created + updated > 0) void ratingEvents.attendanceChanged(schoolId);
+    // Ota-ona Telegram xabari: fon rejimida, xatosi davomatni buzmaydi
+    if (savedKeys.length) void parentEvents.attendanceChanged({ schoolId, records: savedKeys });
     // Yo'q deb belgilangan o'quvchilarning shu sanadagi mavjud baholari: o'chirilmaydi, faqat ogohlantiriladi
     const warnings = await findAbsenceWarnings(schoolId, savedAbsent, date);
     return { created, updated, failed, warnings };
@@ -600,6 +612,7 @@ export const attendanceService = {
       ip: ctx.ip,
     });
     void ratingEvents.attendanceChanged(schoolId);
+    void parentEvents.attendanceChanged({ schoolId, records: [recordKey(doc)] });
     const warnings = ABSENT_CATEGORIES.includes(doc.category as never)
       ? await findAbsenceWarnings(schoolId, [doc.studentId], doc.date)
       : [];
@@ -624,6 +637,7 @@ export const attendanceService = {
       ip: ctx.ip,
     });
     void ratingEvents.attendanceChanged(schoolId);
+    void parentEvents.attendanceChanged({ schoolId, records: [recordKey(doc)] });
   },
 
   async list(

@@ -3,6 +3,11 @@ import { HydratedDocument, Schema, model } from 'mongoose';
 export const PARENT_LOCALES = ['uz-Latn', 'uz-Cyrl', 'ru'] as const;
 export type ParentLocale = (typeof PARENT_LOCALES)[number];
 
+/** Telegram xabar turlari (ota-ona o'zi yoqadi/o'chiradi). Yangi tur qo'shilsa standart `true` */
+export interface IParentNotifyPrefs {
+  attendance: boolean;
+}
+
 export interface IParentTelegram {
   chatId: number | null;
   username: string | null;
@@ -29,6 +34,8 @@ export interface IParent {
   termsAcceptedAt: Date | null;
   locale: ParentLocale;
   telegram: IParentTelegram;
+  /** Eski hujjatlarda yo'q = hammasi yoqilgan */
+  notifyPrefs?: IParentNotifyPrefs;
   /** Telegram contact orqali raqam egaligi tasdiqlangan payt (ixtiyoriy; eski hujjatlarda yo'q = tasdiqlanmagan) */
   phoneVerifiedAt?: Date | null;
   createdAt: Date;
@@ -50,6 +57,9 @@ const parentSchema = new Schema<IParent>(
     termsAcceptedAt: { type: Date, default: null },
     locale: { type: String, enum: PARENT_LOCALES, default: 'uz-Latn' },
     phoneVerifiedAt: { type: Date, default: null },
+    notifyPrefs: {
+      attendance: { type: Boolean, default: true },
+    },
     telegram: {
       // chatId tasodifan API ga chiqib ketmasligi uchun select:false
       chatId: { type: Number, default: null, select: false },

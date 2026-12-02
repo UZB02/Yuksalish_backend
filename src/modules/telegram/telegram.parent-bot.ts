@@ -14,6 +14,7 @@ import {
   type PendingChild,
 } from './telegram.parent-link.service';
 import { unlinkParentChat } from './telegram.parent-outbox';
+import { handleParentSettings } from './telegram.parent-settings';
 
 /**
  * Ota-onalar boti xabar ishlovchisi. Telegram klientidan mustaqil: testlarda to'g'ridan-to'g'ri chaqiriladi.
@@ -31,6 +32,7 @@ export const PARENT_HELP_TEXT = [
   '/farzandlar — ulangan farzandlarim',
   '/kod XXXX-XXXX — maktab bergan taklif kodi bilan farzand qo‘shish',
   '/kirish — ilovaga kirish havolasi',
+  '/sozlamalar — xabar sozlamalari',
   '/help — yordam',
   '/stop — xabarlarni to‘xtatish',
 ].join('\n');
@@ -41,6 +43,7 @@ const LINKED_TEXT = [
   '/farzandlar — ulangan farzandlarim',
   '/kod XXXX-XXXX — taklif kodi bilan farzand qo‘shish',
   '/kirish — ilovaga kirish havolasi',
+  '/sozlamalar — xabar sozlamalari',
   '/stop — xabarlarni to‘xtatish',
 ].join('\n');
 
@@ -198,6 +201,8 @@ export async function handleParentIncoming(
       return handleChildren(msg);
     case 'kirish':
       return handleLogin(msg);
+    case 'sozlamalar':
+      return handleParentSettings(msg.chatId);
     case 'stop':
       return handleStop(msg);
     default: {

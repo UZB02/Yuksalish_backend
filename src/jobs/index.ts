@@ -9,6 +9,7 @@ import { runExamSweeper } from '../modules/exam-client/exam-client.sweeper';
 import { runBlockReminders, runExamReminders } from '../modules/telegram/telegram.exams';
 import { runExamCandidatePurge } from '../modules/exams/sessions/candidates.service';
 import { runTimetablePurge } from '../modules/timetable/timetable.purge';
+import { startParentNotifyWorker } from '../modules/parent-notify/parent-notify.worker';
 
 /** Rejalashtirilgan vazifalar (JOBS_ENABLED=false bilan o'chiriladi) */
 export function startJobs(): void {
@@ -16,6 +17,8 @@ export function startJobs(): void {
     logger.info("Rejalashtirilgan vazifalar o'chirilgan (JOBS_ENABLED=false)");
     return;
   }
+  // Ota-onalar davomat xabarlari: dueAt kelgan ishlarni har 15 s da (bitta jarayon taxmini)
+  startParentNotifyWorker();
   // Har kuni 02:00 (Asia/Tashkent): barcha faol maktablar reytingini qayta hisoblash
   cron.schedule(
     '0 2 * * *',

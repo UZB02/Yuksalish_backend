@@ -11,6 +11,11 @@ import { Parent } from '../../models/Parent';
 import { claimBody } from '../parent-auth/parent-auth.schema';
 import { toParentSelfDto } from '../parent-auth/parent.dto';
 import { parentCabinetService } from './parent.service';
+import {
+  getNotifyPrefs,
+  notifyPrefsPatch,
+  setNotifyPrefs,
+} from '../parent-notify/parent-notify.prefs';
 import { countVisibleChildren, listVisibleChildren, resolveChild } from './parent.access';
 import {
   toAttendanceDayDto,
@@ -62,6 +67,23 @@ parentRouter.get(
     const parent = await Parent.findById(me.id);
     if (!parent) throw AppError.unauthorized();
     ok(res, { ...toParentSelfDto(parent), childrenCount: await countVisibleChildren(me.id) });
+  }),
+);
+
+parentRouter.get(
+  '/notify-prefs',
+  asyncHandler(async (req, res) => {
+    ok(res, await getNotifyPrefs((req.parent as NonNullable<typeof req.parent>).id));
+  }),
+);
+
+parentRouter.patch(
+  '/notify-prefs',
+  validate({ body: notifyPrefsPatch }),
+  asyncHandler(async (req, res) => {
+    const me = req.parent as NonNullable<typeof req.parent>;
+    await setNotifyPrefs(me.id, req.body);
+    ok(res, await getNotifyPrefs(me.id));
   }),
 );
 

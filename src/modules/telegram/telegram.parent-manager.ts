@@ -2,6 +2,7 @@ import { TelegramBotConfig } from '../../models/TelegramBotConfig';
 import { TelegramManager, type ResolvedToken } from './telegram.manager';
 import { decryptToken } from './telegram.crypto';
 import { handleParentIncoming } from './telegram.parent-bot';
+import { handleParentCallback } from './telegram.parent-settings';
 import { PARENT_BOT_COMMANDS } from './telegram.parent-menu';
 
 /**
@@ -48,6 +49,7 @@ export const parentTelegramManager = new TelegramManager({
   name: 'parents',
   resolve: resolveParentToken,
   onMessage: handleParentIncoming,
+  onCallback: handleParentCallback,
   onStarted: async (client) => {
     await client.setCommands?.(PARENT_BOT_COMMANDS);
   },
