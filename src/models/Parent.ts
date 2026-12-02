@@ -6,6 +6,12 @@ export type ParentLocale = (typeof PARENT_LOCALES)[number];
 /** Telegram xabar turlari (ota-ona o'zi yoqadi/o'chiradi). Yangi tur qo'shilsa standart `true` */
 export interface IParentNotifyPrefs {
   attendance: boolean;
+  /** Darhol baho xabari (maktab `gradeNotify`: instant/low_instant) */
+  grades?: boolean;
+  /** Kunlik yakun */
+  digest?: boolean;
+  /** Imtihon natijasi */
+  exams?: boolean;
 }
 
 export interface IParentTelegram {
@@ -59,6 +65,9 @@ const parentSchema = new Schema<IParent>(
     phoneVerifiedAt: { type: Date, default: null },
     notifyPrefs: {
       attendance: { type: Boolean, default: true },
+      grades: { type: Boolean, default: true },
+      digest: { type: Boolean, default: true },
+      exams: { type: Boolean, default: true },
     },
     telegram: {
       // chatId tasodifan API ga chiqib ketmasligi uchun select:false

@@ -21,6 +21,7 @@ import { ImportSession } from '../../models/ImportSession';
 import { LessonOverride } from '../../models/LessonOverride';
 import { ParentInvite } from '../../models/ParentInvite';
 import { ParentLink } from '../../models/ParentLink';
+import { ParentGradeJob } from '../../models/ParentGradeJob';
 import { ParentNotifyJob } from '../../models/ParentNotifyJob';
 import { PasswordResetCode } from '../../models/PasswordResetCode';
 import { Photo } from '../../models/Photo';
@@ -131,6 +132,7 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchool('parentInvites', 'Ota-ona taklif kodlari', ParentInvite),
   bySchool('parentLinks', "Ota-ona <-> o'quvchi bog'lanishlari", ParentLink),
   bySchool('parentNotifyJobs', 'Ota-ona davomat xabari ishlari', ParentNotifyJob),
+  bySchool('parentGradeJobs', 'Ota-ona baho xabari ishlari', ParentGradeJob),
   // Fayllar va import
   bySchool('photos', "Rasmlar (o'quvchi/o'qituvchi)", Photo),
   bySchool('importSessions', 'Import sessiyalari', ImportSession),

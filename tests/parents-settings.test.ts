@@ -21,6 +21,11 @@ const DEFAULTS = {
   showPhoto: true,
   afterLeave: 'close',
   showPastYears: false,
+  gradeNotify: 'digest',
+  digestTime: '19:00',
+  digestIncludeConduct: true,
+  digestIncludeAttendance: true,
+  examNotify: true,
   absenceNotify: { mode: 'delayed', delayMinutes: 15, endOfDayTime: '15:00' },
 };
 

@@ -4,6 +4,12 @@ export const PARENTS_KEY = 'parents';
 
 export const ABSENCE_NOTIFY_MODES = ['immediate', 'delayed', 'end_of_day', 'off'] as const;
 
+export const GRADE_NOTIFY_MODES = ['digest', 'instant', 'low_instant', 'off'] as const;
+export type GradeNotifyMode = (typeof GRADE_NOTIFY_MODES)[number];
+
+/** HH:mm (24 soat, Asia/Tashkent) */
+export const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export interface ParentsSettings {
   /** Maktab uchun ota-ona kabineti yoqilganmi (standart: yo'q; faqat superadmin yoqadi) */
   enabled: boolean;
@@ -23,6 +29,14 @@ export interface ParentsSettings {
   /** O'quvchi ketgan/bitirgan bo'lsa: 'close' = ko'rinmaydi, 'keep' = ko'rinadi */
   afterLeave: 'close' | 'keep';
   showPastYears: boolean;
+  /** Baho xabari: kunlik yakun (standart) / har baho / faqat "2" darhol + yakun / o'chiq */
+  gradeNotify: GradeNotifyMode;
+  /** Kunlik yakun vaqti (HH:mm). 21:00 dan keyin yoki 07:00 dan oldin bo'lsa yakun yuborilmaydi */
+  digestTime: string;
+  digestIncludeConduct: boolean;
+  digestIncludeAttendance: boolean;
+  /** Imtihon natijasi (natija ko'rsatish ruxsat etilganda) ota-onaga Telegram orqali */
+  examNotify: boolean;
   /** Ichma-ich obyekt: mergeLayers sayoz, shuning uchun normalizeParents/getParentsSettings to'ldiradi */
   absenceNotify: {
     mode: (typeof ABSENCE_NOTIFY_MODES)[number];
@@ -48,6 +62,11 @@ export const PARENTS_DEFAULTS: ParentsSettings = {
   showPhoto: true,
   afterLeave: 'close',
   showPastYears: false,
+  gradeNotify: 'digest',
+  digestTime: '19:00',
+  digestIncludeConduct: true,
+  digestIncludeAttendance: true,
+  examNotify: true,
   absenceNotify: { mode: 'delayed', delayMinutes: 15, endOfDayTime: '15:00' },
 };
 
@@ -67,6 +86,11 @@ export const parentsValuesSchema = z.object({
   showPhoto: z.boolean().optional(),
   afterLeave: z.enum(['close', 'keep']).optional(),
   showPastYears: z.boolean().optional(),
+  gradeNotify: z.enum(GRADE_NOTIFY_MODES).optional(),
+  digestTime: z.string().regex(HHMM_REGEX).optional(),
+  digestIncludeConduct: z.boolean().optional(),
+  digestIncludeAttendance: z.boolean().optional(),
+  examNotify: z.boolean().optional(),
   absenceNotify: z
     .object({
       mode: z.enum(ABSENCE_NOTIFY_MODES),

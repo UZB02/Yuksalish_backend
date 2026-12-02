@@ -15,6 +15,7 @@ import { isDuplicateKeyError, isId, uniq } from '../../utils/helpers';
 import { auditService } from '../audit/audit.service';
 import { allowedClassIds } from '../classes/classes.service';
 import { absenceLabel, gradeAbsence, loadAbsence } from '../attendance/absence';
+import { parentEvents } from '../parent-notify/parent-notify.events';
 import { ratingEvents } from '../ratings/ratings.events';
 import { settingsService } from '../settings/settings.service';
 import type { ScoringSettings } from '../settings/scoring.settings';
@@ -252,6 +253,7 @@ export const gradesService = {
       ip: ctx.ip,
     });
     void ratingEvents.dataChanged(schoolId);
+    void parentEvents.gradeChanged({ schoolId, gradeIds: [doc.id as string] });
     return (await toGradeDtos([doc], { actor: ctx.actor, settings }))[0];
   },
 
@@ -321,6 +323,7 @@ export const gradesService = {
       ip: ctx.ip,
     });
     void ratingEvents.dataChanged(schoolId);
+    void parentEvents.gradeChanged({ schoolId, gradeIds: [doc.id as string] });
     return (await toGradeDtos([doc], { actor: ctx.actor, settings }))[0];
   },
 
@@ -416,6 +419,7 @@ export const gradesService = {
     let created = 0;
     let updated = 0;
     let otherTeacher = 0;
+    const changedIds: string[] = [];
 
     for (const item of input.items) {
       const fail = (code: ErrorCode, message: string) =>
@@ -459,9 +463,10 @@ export const gradesService = {
           prev.value = item.value;
           prev.comment = comment;
           await prev.save();
+          changedIds.push(prev.id as string);
           updated++;
         } else {
-          await SubjectGrade.create({
+          const made = await SubjectGrade.create({
             schoolId,
             studentId: student._id,
             classId: student.classId,
@@ -473,6 +478,7 @@ export const gradesService = {
             date,
             lessonNo,
           });
+          changedIds.push(made.id as string);
           created++;
         }
       } catch (e) {
@@ -506,6 +512,7 @@ export const gradesService = {
       ip: ctx.ip,
     });
     void ratingEvents.dataChanged(schoolId);
+    void parentEvents.gradeChanged({ schoolId, gradeIds: changedIds });
     return { created, updated, failed };
   },
 

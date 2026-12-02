@@ -3,6 +3,7 @@ import { ExamAttempt } from '../../models/ExamAttempt';
 import { ExamSession, type ExamSessionDoc } from '../../models/ExamSession';
 import { auditService } from '../audit/audit.service';
 import { notifyExamClosed } from '../telegram/telegram.exams';
+import { parentEvents } from '../parent-notify/parent-notify.events';
 import { clock } from '../../utils/clock';
 import { commonEnd } from '../exams/sessions/timing';
 import { persistResultsMeta } from '../exams/results/results.meta';
@@ -51,6 +52,8 @@ export async function runExamSweeper(): Promise<number> {
         await ensureScored(a as never, session);
         if ((i + 1) % SCORE_CHUNK === 0) await yieldLoop();
       }
+      // Yopilgandan keyin hisoblangan ball: ota-onaga natija (yopilmagan sessiyada ish qilmaydi; dedupe takror yubormaydi)
+      void parentEvents.examResultsReady({ sessionId: sid });
     } catch (err) {
       logger.error({ err, sessionId: sid }, 'Imtihon urinishlarini hisoblash xatosi');
     }
@@ -95,6 +98,7 @@ export async function autoCloseSessions(now: Date): Promise<number> {
       after: { status: 'closed' },
     });
     void notifyExamClosed(s.id as string);
+    void parentEvents.examResultsReady({ sessionId: s.id as string });
   }
   return closed;
 }

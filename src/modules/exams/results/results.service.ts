@@ -22,6 +22,7 @@ import { resolveExamScope, type ExamScope } from '../exams.scope';
 import { fmtTashkent } from '../sessions/sessions.pdf';
 import { audit, findSession, isCreator, isSupervisor } from '../sessions/sessions.service';
 import { commonEnd } from '../sessions/timing';
+import { parentEvents } from '../../parent-notify/parent-notify.events';
 import {
   effectiveItems,
   normalizeBlocks,
@@ -417,6 +418,7 @@ export const resultsService = {
     s.publishedAt = body.published ? clock.now() : null;
     await s.save();
     await audit(ctx, schoolId, 'exam.session.publish', s.id, null, { published: body.published });
+    if (body.published) void parentEvents.examResultsReady({ sessionId: s.id as string });
     return { published: s.resultsPublished, publishedAt: s.publishedAt };
   },
 

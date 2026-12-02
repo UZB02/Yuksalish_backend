@@ -34,6 +34,7 @@ import { ParentLoginToken } from '../../src/models/ParentLoginToken';
 import { ParentRefreshToken } from '../../src/models/ParentRefreshToken';
 import { ParentTelegramOutbox } from '../../src/models/ParentTelegramOutbox';
 import { ParentNotifyJob } from '../../src/models/ParentNotifyJob';
+import { ParentGradeJob } from '../../src/models/ParentGradeJob';
 import { ExamAsset } from '../../src/models/ExamAsset';
 import { ExamFile } from '../../src/models/ExamFile';
 import { Photo } from '../../src/models/Photo';
@@ -101,6 +102,7 @@ const ALL_MODELS: { init(): Promise<unknown>; deleteMany(f: object): PromiseLike
   ParentLoginToken,
   ParentTelegramOutbox,
   ParentNotifyJob,
+  ParentGradeJob,
 ];
 
 /** Har bir test fayli uchun alohida baza; har testdan oldin tozalanadi */

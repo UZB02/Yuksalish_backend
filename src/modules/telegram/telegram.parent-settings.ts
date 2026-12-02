@@ -1,30 +1,67 @@
 import type { BotReply, CallbackResult, IncomingCallback } from './telegram.client';
 import { escapeHtml as esc } from './telegram.format';
 import { parentOfChat } from './telegram.parent-link.service';
-import { getNotifyPrefs, setNotifyPrefs } from '../parent-notify/parent-notify.prefs';
+import {
+  getNotifyPrefs,
+  PREF_KEYS,
+  setNotifyPrefs,
+  type PrefKey,
+} from '../parent-notify/parent-notify.prefs';
 
 /**
- * Ota-onalar boti `/sozlamalar`: davomat xabarlarini yoqish/o'chirish (umumiy va farzand bo'yicha), inline tugmalar.
- * Callback data: `pn:a` (umumiy) | `pn:c:<linkId>` (farzand). Chat egasi serverda aniqlanadi (data'ga ishonilmaydi).
+ * Ota-onalar boti `/sozlamalar`: xabar turlarini (davomat, baho, kunlik yakun, imtihon) yoqish/o'chirish — umumiy va
+ * farzand bo'yicha, inline tugmalar. Faqat maktab sozlamasida ishlaydigan turlar ko'rsatiladi.
+ * Callback data: `pn:<a|g|d|e>` (umumiy) | `pn:c:<linkId>` (farzand, davomat — eski) | `pn:c<g|d|e>:<linkId>` (farzand).
+ * Chat egasi serverda aniqlanadi (data'ga ishonilmaydi).
  */
 const on = (v: boolean) => (v ? '✅ yoqilgan' : '⛔ o‘chirilgan');
 
+const LABEL: Record<PrefKey, string> = {
+  attendance: 'Davomat xabarlari',
+  grades: 'Baho xabarlari (darhol)',
+  digest: 'Kunlik yakun',
+  exams: 'Imtihon natijalari',
+};
+const SHORT: Record<PrefKey, string> = {
+  attendance: 'Davomat',
+  grades: 'Baho',
+  digest: 'Yakun',
+  exams: 'Imtihon',
+};
+const GENERAL: Record<string, PrefKey> = { a: 'attendance', g: 'grades', d: 'digest', e: 'exams' };
+const CODE: Record<PrefKey, string> = { attendance: 'a', grades: 'g', digest: 'd', exams: 'e' };
+const CHILD_PREFIX: Record<string, PrefKey> = {
+  'pn:c:': 'attendance',
+  'pn:cg:': 'grades',
+  'pn:cd:': 'digest',
+  'pn:ce:': 'exams',
+};
+
 export async function settingsReply(parentId: string): Promise<BotReply> {
   const p = await getNotifyPrefs(parentId);
-  const lines = ['<b>Xabar sozlamalari</b>', '', `Davomat xabarlari: ${on(p.attendance)}`];
+  const keys = PREF_KEYS.filter((k) => p.available[k]);
+  const lines = ['<b>Xabar sozlamalari</b>', ''];
+  for (const k of keys) lines.push(`${LABEL[k]}: ${on(p[k])}`);
   if (p.children.length) {
     lines.push('', 'Farzandlar bo‘yicha:');
-    for (const c of p.children) lines.push(`• ${esc(c.fullName)}: ${on(c.attendance)}`);
+    for (const c of p.children) {
+      const parts = keys.filter((k) => c.available[k]).map((k) => `${SHORT[k]} ${c[k] ? '✅' : '⛔'}`);
+      if (parts.length) lines.push(`• ${esc(c.fullName)}: ${parts.join(', ')}`);
+    }
   }
   lines.push('', 'Tugmani bossangiz holat almashadi.');
   const keyboard = [
-    [{ text: `Davomat: ${p.attendance ? 'o‘chirish' : 'yoqish'}`, data: 'pn:a' }],
-    ...p.children.map((c) => [
-      {
-        text: `${c.fullName.split(' ').slice(0, 2).join(' ')}: ${c.attendance ? 'o‘chirish' : 'yoqish'}`,
-        data: `pn:c:${c.linkId}`,
-      },
-    ]),
+    ...keys.map((k) => [{ text: `${SHORT[k]}: ${p[k] ? 'o‘chirish' : 'yoqish'}`, data: `pn:${CODE[k]}` }]),
+    ...p.children.flatMap((c) =>
+      keys
+        .filter((k) => c.available[k])
+        .map((k) => [
+          {
+            text: `${c.fullName.split(' ').slice(0, 2).join(' ')} · ${SHORT[k]}: ${c[k] ? 'o‘chirish' : 'yoqish'}`,
+            data: `pn:c${k === 'attendance' ? '' : CODE[k]}:${c.linkId}`,
+          },
+        ]),
+    ),
   ];
   return { text: lines.join('\n'), keyboard };
 }
@@ -44,13 +81,17 @@ export async function handleParentCallback(c: IncomingCallback): Promise<Callbac
   const id = parent.id as string;
   const prefs = await getNotifyPrefs(id);
   try {
-    if (c.data === 'pn:a') {
-      await setNotifyPrefs(id, { attendance: !prefs.attendance });
-    } else if (c.data.startsWith('pn:c:')) {
-      const linkId = c.data.slice(5);
+    const general = /^pn:([agde])$/.exec(c.data);
+    const childPrefix = Object.keys(CHILD_PREFIX).find((p) => c.data.startsWith(p));
+    if (general) {
+      const key = GENERAL[general[1] as string] as PrefKey;
+      await setNotifyPrefs(id, { [key]: !prefs[key] });
+    } else if (childPrefix) {
+      const key = CHILD_PREFIX[childPrefix] as PrefKey;
+      const linkId = c.data.slice(childPrefix.length);
       const child = prefs.children.find((k) => k.linkId === linkId);
       if (!child) return { answer: 'Farzand topilmadi' };
-      await setNotifyPrefs(id, { children: [{ linkId, attendance: !child.attendance }] });
+      await setNotifyPrefs(id, { children: [{ linkId, [key]: !child[key] }] });
     } else {
       return null;
     }

@@ -35,6 +35,7 @@ import { escapeRegex, isDuplicateKeyError, isId, uniq } from '../../../utils/hel
 import { notifyBlockAssignments, notifyExamClosed } from '../../telegram/telegram.exams';
 import { cleanText } from '../../../utils/text';
 import { auditService } from '../../audit/audit.service';
+import { parentEvents } from '../../parent-notify/parent-notify.events';
 import { resolveExamScope, type ExamScope } from '../exams.scope';
 import { persistResultsMeta } from '../results/results.meta';
 import {
@@ -2203,6 +2204,7 @@ export const sessionsService = {
     await persistResultsMeta(s.id);
     await audit(ctx, schoolId, 'exam.session.close', s.id, { status: prev }, { status: 'closed' });
     void notifyExamClosed(s.id as string);
+    void parentEvents.examResultsReady({ sessionId: s.id as string });
     return (await toDto(ctx, scope, [s], true))[0]!;
   },
 

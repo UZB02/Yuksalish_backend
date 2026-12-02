@@ -115,6 +115,13 @@ const SEEDERS: Record<string, Seeder> = {
     dueAt: FUTURE,
     cleanupAt: FUTURE,
   }),
+  parentGradeJobs: ({ sid }) => ({
+    schoolId: sid,
+    gradeId: oid(),
+    studentId: oid(),
+    dueAt: FUTURE,
+    cleanupAt: FUTURE,
+  }),
   parentLinks: ({ sid }) => ({ schoolId: sid, parentId: oid(), studentId: oid(), source: 'admin' }),
   photos: ({ sid }) => ({
     schoolId: sid,

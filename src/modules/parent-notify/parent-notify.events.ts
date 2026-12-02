@@ -169,18 +169,38 @@ async function handleAttendanceChanged(schoolId: string, records: AttendanceKey[
 
 const inflight = new Set<Promise<void>>();
 
+/* Baho/imtihon ishlovchilari dinamik import qilinadi: ular ota-onalar bot menejerini (telegram.manager) tortadi,
+   u esa imtihon xizmatlari orqali shu fayl bilan davra (cycle) hosil qilardi. */
+
+/** Hodisa xatosi asosiy amalni buzmaydi: hamma xato yutiladi; testlar `idle()` bilan kutadi */
+function track(work: Promise<unknown>, label: string): Promise<void> {
+  const p = work.then(
+    () => undefined,
+    (err) => logger.error({ err }, label),
+  );
+  const tracked: Promise<void> = p.finally(() => inflight.delete(tracked));
+  inflight.add(tracked);
+  return tracked;
+}
+
 export const parentEvents = {
   /**
    * Davomat saqlanganda/o'zgarganda/o'chirilganda (bulk, update, delete). Asosiy amalni sekinlashtirmaydi va
    * xatosi davomatni buzmaydi: chaqiruvchi `void` qiladi, bu yerda hamma xato yutiladi.
    */
   attendanceChanged(input: { schoolId: string; records: AttendanceKey[] }): Promise<void> {
-    const p = handleAttendanceChanged(input.schoolId, input.records).catch((err) =>
-      logger.error({ err }, 'Ota-ona davomat hodisasi xatosi'),
+    return track(
+      handleAttendanceChanged(input.schoolId, input.records),
+      'Ota-ona davomat hodisasi xatosi',
     );
-    const tracked: Promise<void> = p.finally(() => inflight.delete(tracked));
-    inflight.add(tracked);
-    return tracked;
+  },
+  /** Baho yaratilganda/o'zgartirilganda (grades.service): darhol-baho rejimlarida kechiktirilgan ish yoziladi */
+  gradeChanged(input: { schoolId: string; gradeIds: string[] }): Promise<void> {
+    return track(import('./parent-notify.grades.js').then((m) => m.handleGradeChanged(input.schoolId, input.gradeIds)), 'Ota-ona baho hodisasi xatosi');
+  },
+  /** Imtihon sessiyasi yopilganda va natija e'lon qilinganda: ota-onalarga natija (bir marta, dedupe) */
+  examResultsReady(input: { sessionId: string }): Promise<void> {
+    return track(import('./parent-notify.exams.js').then((m) => m.handleExamResultsReady(input.sessionId)), 'Ota-ona imtihon natijasi hodisasi xatosi');
   },
   /** Faqat testlar uchun: yo'lda turgan hodisalar tugashini kutadi */
   async idle(): Promise<void> {

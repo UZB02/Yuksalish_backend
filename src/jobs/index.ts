@@ -10,6 +10,7 @@ import { runBlockReminders, runExamReminders } from '../modules/telegram/telegra
 import { runExamCandidatePurge } from '../modules/exams/sessions/candidates.service';
 import { runTimetablePurge } from '../modules/timetable/timetable.purge';
 import { startParentNotifyWorker } from '../modules/parent-notify/parent-notify.worker';
+import { runParentDigests } from '../modules/parent-notify/parent-notify.digest';
 
 /** Rejalashtirilgan vazifalar (JOBS_ENABLED=false bilan o'chiriladi) */
 export function startJobs(): void {
@@ -47,6 +48,8 @@ export function startJobs(): void {
       runExamSweeper().catch((err) => logger.error({ err }, 'Imtihon sweeper xatosi'));
       runExamReminders().catch((err) => logger.error({ err }, 'Imtihon eslatmasi xatosi'));
       runBlockReminders().catch((err) => logger.error({ err }, 'Blok eslatmasi xatosi'));
+      // Ota-onalar kunlik yakuni: digestTime kelgan maktablar (bitta jarayon taxmini; takror — pdig: dedupe)
+      runParentDigests().catch((err) => logger.error({ err }, 'Ota-onalar kunlik yakuni xatosi'));
     },
     { timezone: 'Asia/Tashkent' },
   );

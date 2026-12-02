@@ -17,6 +17,7 @@ import { enqueueParentMessages, type ParentEnqueueItem } from '../telegram/teleg
 import { quietAwareSendAfter } from '../telegram/telegram.parent-quiet';
 import { getTelegramSettings } from '../telegram/telegram.schedule';
 import { isNotifyCategory } from './parent-notify.events';
+import { processParentGradeJobsOnce } from './parent-notify.grades';
 import {
   fixText,
   moreText,
@@ -310,6 +311,7 @@ export function startParentNotifyWorker(intervalMs = 15_000): void {
   if (timer) return;
   timer = setInterval(() => {
     processParentNotifyOnce().catch((err) => logger.error({ err }, 'Ota-ona davomat worker xatosi'));
+    processParentGradeJobsOnce().catch((err) => logger.error({ err }, 'Ota-ona baho worker xatosi'));
   }, intervalMs);
   timer.unref();
 }
