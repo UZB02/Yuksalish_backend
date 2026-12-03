@@ -26,6 +26,21 @@ export interface FinanceSettings {
   };
   /** Shundan katta adjustment tasdiqlashi faqat superadmin (so'm) */
   twoPersonThreshold: number;
+  /** Kassa kunini yopish yoqilganmi (standart: ha). false bo'lsa yopiq kunga yozish bloklanmaydi */
+  cashDayClosing: boolean;
+  /** Ichma-ich obyekt: normalizeFinance to'ldiradi. 'ofd' hozircha RAD etiladi (keyingi bosqich) */
+  fiscal: FiscalSettings;
+}
+
+export const FISCAL_MODES = ['off', 'local'] as const;
+export interface FiscalSettings {
+  mode: (typeof FISCAL_MODES)[number];
+  ikpu: string;
+  packageCode: string;
+  /** QQS stavkasi foizi, narx ICHIDA (0..100) */
+  vatPercent: number;
+  /** Maktab STIR */
+  tin: string;
 }
 
 export const FINANCE_DEFAULTS: FinanceSettings = {
@@ -35,6 +50,8 @@ export const FINANCE_DEFAULTS: FinanceSettings = {
   rounding: { step: 100, mode: 'floor' },
   midMonthRule: { arriveCutoffDay: 15, arriveMode: 'half', leaveCutoffDay: 15, leaveMode: 'half' },
   twoPersonThreshold: 1_000_000,
+  cashDayClosing: true,
+  fiscal: { mode: 'off', ikpu: '', packageCode: '', vatPercent: 0, tin: '' },
 };
 
 const monthNo = z.number().int().min(1).max(12);
@@ -65,6 +82,16 @@ export const financeValuesSchema = z.object({
     })
     .optional(),
   twoPersonThreshold: somSchema.optional(),
+  cashDayClosing: z.boolean().optional(),
+  fiscal: z
+    .object({
+      mode: z.enum(FISCAL_MODES).optional(),
+      ikpu: z.string().trim().max(50).optional(),
+      packageCode: z.string().trim().max(50).optional(),
+      vatPercent: z.number().int().min(0).max(100).optional(),
+      tin: z.string().trim().max(20).optional(),
+    })
+    .optional(),
 });
 
 /** Ichma-ich obyektlarda yetishmayotgan kalitlarni standart bilan to'ldiradi (saqlashda ham, o'qishda ham) */
@@ -77,6 +104,8 @@ export function normalizeFinance(values: Record<string, unknown>): Record<string
       ...FINANCE_DEFAULTS.midMonthRule,
       ...(out.midMonthRule as Record<string, unknown>),
     };
+  if (out.fiscal)
+    out.fiscal = { ...FINANCE_DEFAULTS.fiscal, ...(out.fiscal as Record<string, unknown>) };
   return out;
 }
 

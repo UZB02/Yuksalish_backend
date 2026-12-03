@@ -1,5 +1,5 @@
 import { HydratedDocument, Schema, Types, model } from 'mongoose';
-import { immutableCollection, periodPath, signedSomPath } from './finance.shared';
+import { DATE_STR_RE, immutableCollection, periodPath, signedSomPath } from './finance.shared';
 
 export const LEDGER_TYPES = [
   'charge',
@@ -47,6 +47,8 @@ export interface ILedgerEntry {
   actorType: 'user' | 'system';
   actorRole: 'superadmin' | 'school_admin' | null;
   ip: string | null;
+  /** Biznes kuni (Toshkent, 'YYYY-MM-DD'): kassa kuni va kunlik hisobotlar shu bo'yicha. Eski yozuvlarda yo'q (null) */
+  businessDate: string | null;
   createdAt: Date;
 }
 export type LedgerEntryDoc = HydratedDocument<ILedgerEntry>;
@@ -77,6 +79,7 @@ const ledgerSchema = new Schema<ILedgerEntry>(
     actorType: { type: String, enum: ['user', 'system'], default: 'user' },
     actorRole: { type: String, enum: ['superadmin', 'school_admin', null], default: null },
     ip: { type: String, default: null },
+    businessDate: { type: String, default: null, match: DATE_STR_RE },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
@@ -91,6 +94,8 @@ ledgerSchema.index(
   { reversesId: 1 },
   { unique: true, partialFilterExpression: { reversesId: { $type: 'objectId' } } },
 );
+// Kassa kuni / kunlik hisobot: biznes kuni + kassir bo'yicha
+ledgerSchema.index({ schoolId: 1, businessDate: 1, createdBy: 1 });
 ledgerSchema.index({ contractId: 1, period: 1 });
 ledgerSchema.index(
   { schoolId: 1, requestKey: 1 },

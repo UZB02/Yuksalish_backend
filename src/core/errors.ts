@@ -5,6 +5,12 @@ export const ErrorCodes = {
   FORBIDDEN: 'FORBIDDEN',
   NOT_FOUND: 'NOT_FOUND',
   CONFLICT: 'CONFLICT',
+  /** Moliya: ehtimol takroriy to'lov (tasdiq bilan qayta yuboriladi) */
+  PROBABLE_DUPLICATE: 'PROBABLE_DUPLICATE',
+  /** Moliya: kassa kuni yopilgan */
+  CASH_DAY_CLOSED: 'CASH_DAY_CLOSED',
+  /** Moliya: qaytarish summasi avansdan katta */
+  REFUND_EXCEEDS_ADVANCE: 'REFUND_EXCEEDS_ADVANCE',
   RATE_LIMITED: 'RATE_LIMITED',
   BAD_GATEWAY: 'BAD_GATEWAY',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
@@ -24,6 +30,9 @@ const STATUS: Record<ErrorCode, number> = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  PROBABLE_DUPLICATE: 409,
+  CASH_DAY_CLOSED: 409,
+  REFUND_EXCEEDS_ADVANCE: 409,
   RATE_LIMITED: 429,
   BAD_GATEWAY: 502,
   SERVICE_UNAVAILABLE: 503,
@@ -59,6 +68,14 @@ export class AppError extends Error {
   }
   static conflict(message: string, details?: ErrorDetail[]) {
     return new AppError('CONFLICT', message, details);
+  }
+  /** Maxsus kodli 409 (frontend kod bo'yicha ajratadi) */
+  static coded(
+    code: 'PROBABLE_DUPLICATE' | 'CASH_DAY_CLOSED' | 'REFUND_EXCEEDS_ADVANCE',
+    message: string,
+    details?: ErrorDetail[],
+  ) {
+    return new AppError(code, message, details);
   }
   static badGateway(message: string) {
     return new AppError('BAD_GATEWAY', message);

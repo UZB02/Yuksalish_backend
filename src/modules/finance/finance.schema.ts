@@ -113,3 +113,45 @@ export const discountListQuery = z.object({
 export const runBody = z.object({ period: periodSchema.optional() });
 
 export const ledgerQuery = z.object({ ...paginationQuery });
+
+// ---- Kassa (F2) ----
+const payMethod = z.enum(['cash', 'card_terminal', 'bank']);
+const cashAmount = z.number().int().min(1).max(100_000_000);
+
+export const paymentBody = z.object({
+  studentId: objectIdSchema,
+  amount: cashAmount,
+  method: payMethod,
+  idempotencyKey: z.string().uuid(),
+  note: z.string().trim().max(300).nullish(),
+  confirmDuplicate: z.boolean().optional(),
+});
+
+export const refundBody = z.object({
+  studentId: objectIdSchema,
+  amount: cashAmount,
+  method: payMethod,
+  reason: text(3, 300),
+  idempotencyKey: z.string().uuid(),
+});
+
+export const reverseBody = z.object({ reason: text(3, 300) });
+
+export const cashDayCloseBody = z.object({
+  date: dateStrSchema.optional(),
+  countedCash: somSchema,
+  note: z.string().trim().max(300).nullish(),
+});
+
+export const cashDayReopenBody = z.object({ reason: text(3, 300) });
+
+export const cashDayListQuery = z.object({
+  date: dateStrSchema.optional(),
+  cashierId: objectIdSchema.optional(),
+  ...paginationQuery,
+});
+
+export const dailyReportQuery = z.object({
+  date: dateStrSchema.optional(),
+  cashierId: objectIdSchema.optional(),
+});

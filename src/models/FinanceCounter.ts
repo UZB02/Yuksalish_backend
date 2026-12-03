@@ -1,9 +1,12 @@
 import { Schema, Types, model } from 'mongoose';
 
-export const COUNTER_KINDS = ['receipt', 'contract', 'amendment'] as const;
+export const COUNTER_KINDS = ['receipt', 'contract', 'amendment', 'refund'] as const;
 export type CounterKind = (typeof COUNTER_KINDS)[number];
 
-/** Atomik ketma-ket raqamlar: contract (key = o'quv yili boshlanish yili), amendment (key = contractId) */
+/**
+ * Atomik ketma-ket raqamlar: contract (key = o'quv yili boshlanish yili), amendment (key = contractId),
+ * receipt / refund (key = Toshkent yili)
+ */
 export interface IFinanceCounter {
   schoolId: Types.ObjectId;
   kind: CounterKind;

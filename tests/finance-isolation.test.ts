@@ -1,6 +1,8 @@
+import { randomUUID } from 'crypto';
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
+import { CashDay } from '../src/models/CashDay';
 import { Charge } from '../src/models/Charge';
 import { Contract } from '../src/models/Contract';
 import { ContractAmendment } from '../src/models/ContractAmendment';
@@ -54,6 +56,14 @@ async function twoSchools() {
     kind: 'sibling',
     reason: 'B chegirmasi',
   });
+  // B maktabida kassa yozuvi va kassa kuni (begona id'lar uchun)
+  const pay = await fin(b.tokens.admin).post('/payments', {
+    studentId: b.students[0]!.id,
+    amount: 250_000,
+    method: 'cash',
+    idempotencyKey: randomUUID(),
+  });
+  const cashDay = await CashDay.findOne({ schoolId: b.school.id });
   const link = await ParentLink.create({
     parentId: new Types.ObjectId(),
     studentId: b.students[0]!.id,
@@ -72,6 +82,8 @@ async function twoSchools() {
       year: b.year.id,
       cls: b.cls.id,
       link: link.id,
+      entry: pay.body.data.id as string,
+      cashDay: cashDay!.id as string,
     },
   };
 }
@@ -83,6 +95,7 @@ const snapshotB = async (schoolId: string) => ({
   amendments: await ContractAmendment.countDocuments({ schoolId }),
   charges: await Charge.countDocuments({ schoolId }),
   ledger: await LedgerEntry.collection.countDocuments({ schoolId: new Types.ObjectId(schoolId) }),
+  cashDays: await CashDay.find({ schoolId }).lean(),
   balances: await StudentBalance.collection
     .find({ schoolId: new Types.ObjectId(schoolId) })
     .toArray(),
@@ -154,11 +167,45 @@ describe('ikki maktab izolyatsiyasi', () => {
         { reason: 'begona' },
         true,
       ],
+      [
+        'POST /payments',
+        '/payments',
+        { studentId: ids.student, amount: 1000, method: 'cash', idempotencyKey: randomUUID() },
+        false,
+      ],
+      ['POST /entries/:id/reverse', `/entries/${ids.entry}/reverse`, { reason: 'begona' }, false],
+      [
+        'POST /refunds',
+        '/refunds',
+        {
+          studentId: ids.student,
+          amount: 1000,
+          method: 'cash',
+          reason: 'begona',
+          idempotencyKey: randomUUID(),
+        },
+        false,
+      ],
+      ['GET /receipts/:id.pdf', `/receipts/${ids.entry}.pdf`, {}, false],
+      [
+        'POST /cash-days/:id/reopen',
+        `/cash-days/${ids.cashDay}/reopen`,
+        { reason: 'begona' },
+        false,
+      ],
       ['GET /students/:id/balance', `/students/${ids.student}/balance`, {}, false],
       ['GET /students/:id/ledger', `/students/${ids.student}/ledger`, {}, false],
     ];
     // Ro'yxatsiz: id/begona hujjat olmaydigan endpointlar (alohida testlarda tekshiriladi)
-    const noForeignId = ['GET /fee-plans', 'GET /contracts', 'GET /discounts', 'POST /charges/run'];
+    const noForeignId = [
+      'GET /fee-plans',
+      'GET /contracts',
+      'GET /discounts',
+      'POST /charges/run',
+      'GET /cash-days',
+      'POST /cash-days/close',
+      'GET /reports/daily',
+    ];
     const covered = [...matrix.map((m) => m[0]), ...noForeignId].sort();
     // Yangi endpoint qo'shilsa shu test yiqiladi va matritsaga qo'shishni talab qiladi
     expect(covered).toEqual([...routes].sort());

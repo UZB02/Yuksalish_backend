@@ -26,7 +26,8 @@ const routes = (financeRouter.stack as unknown as Layer[])
   .filter((l) => l.route)
   .flatMap((l) => Object.keys(l.route!.methods).map((m) => `${m.toUpperCase()} ${l.route!.path}`));
 
-type Need = 'view' | 'view|manage' | 'manage' | 'approve' | 'super';
+/** 'a|b' = a yoki b ruxsati yetadi; 'super' = faqat superadmin */
+type Need = string;
 /** Har endpoint uchun kerakli ruxsat (yangi endpoint qo'shilsa test yiqiladi) */
 const NEED: Record<string, Need> = {
   'GET /fee-plans': 'view|manage',
@@ -47,7 +48,17 @@ const NEED: Record<string, Need> = {
   'POST /charges/run': 'manage',
   'GET /students/:id/balance': 'view',
   'GET /students/:id/ledger': 'view',
+  // F2 Kassa
+  'POST /payments': 'cash',
+  'POST /entries/:id/reverse': 'cash|approve',
+  'POST /refunds': 'approve',
+  'GET /receipts/:id.pdf': 'cash|view',
+  'GET /cash-days': 'cash|reports',
+  'POST /cash-days/close': 'cash|approve',
+  'POST /cash-days/:id/reopen': 'approve',
+  'GET /reports/daily': 'cash|reports',
 };
+const allows = (need: Need, perm: string) => need.split('|').includes(perm);
 
 const fill = (p: string) => p.replace(/:id/g, String(new Types.ObjectId()));
 const send = (token: string | null, key: string, schoolId?: string) => {
@@ -79,7 +90,7 @@ describe('har endpoint uchun ruxsat matritsasi (route ro‘yxatidan avtomatik)',
     for (const key of routes) {
       const need = NEED[key]!;
       const res = await send(w.tokens.viewer, key);
-      if (need === 'view' || need === 'view|manage') expect(res.status, key).not.toBe(403);
+      if (allows(need, 'view')) expect(res.status, key).not.toBe(403);
       else expect(res.status, key).toBe(403);
     }
   });
@@ -96,8 +107,8 @@ describe('har endpoint uchun ruxsat matritsasi (route ro‘yxatidan avtomatik)',
       const need = NEED[key]!;
       const m = (await send(onlyManage, key)).status === 403;
       const a = (await send(onlyApprove, key)).status === 403;
-      expect(m, `manage ${key}`).toBe(!['manage', 'view|manage'].includes(need));
-      expect(a, `approve ${key}`).toBe(need !== 'approve');
+      expect(m, `manage ${key}`).toBe(!allows(need, 'manage'));
+      expect(a, `approve ${key}`).toBe(!allows(need, 'approve'));
     }
   });
 

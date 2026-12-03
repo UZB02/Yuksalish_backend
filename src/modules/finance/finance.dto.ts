@@ -94,5 +94,6 @@ export const toLedgerDto = (e: LedgerEntryDoc) => ({
   createdBy: sid(e.createdBy),
   actorType: e.actorType,
   actorRole: e.actorRole,
+  businessDate: e.businessDate ?? null,
   createdAt: e.createdAt,
 });

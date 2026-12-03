@@ -9,6 +9,7 @@ import {
   type LedgerType,
 } from '../../models/LedgerEntry';
 import { StudentBalance } from '../../models/StudentBalance';
+import { clock } from '../../utils/clock';
 import { isDuplicateKeyError, isId } from '../../utils/helpers';
 import { assertSignedSom } from '../../utils/money';
 import { PERIOD_RE } from '../../models/finance.shared';
@@ -31,11 +32,32 @@ export interface NewEntry {
   idempotencyKey: string;
   /** Mijoz so'rov kaliti (qayta hisob confirm) */
   requestKey?: string | null;
+  /**
+   * Biznes kuni (Toshkent 'YYYY-MM-DD'): kassa yozuvlarida beriladi. Berilsa `createdAt` ham clock.now()
+   * bo'yicha yoziladi (testda yarim tun chegarasi); berilmasa F1 dagidek (DB vaqti).
+   */
+  businessDate?: string | null;
+  /** Yozuv lahzasi: businessDate shu lahzadan hisoblangan bo'lishi uchun (berilmasa clock.now()) */
+  at?: Date;
 }
 
 interface InternalEntry extends Omit<NewEntry, 'type'> {
   type: LedgerType;
   reversesId?: Types.ObjectId | null;
+}
+
+/** reverse() ni kengaytirish: reversal bilan BIR tranzaksiyada bajariladigan qo'shimcha ish */
+export interface ReverseOptions {
+  /** Storno yozuvining biznes kuni (Toshkent) */
+  businessDate?: string;
+  /** Storno lahzasi (businessDate shundan hisoblangan) */
+  at?: Date;
+  /** Tranzaksiya ichida, reversal yozilgandan keyin (CashDay yangilash). Xato tashlasa tranzaksiya bekor */
+  inTransaction?: (
+    reversal: LedgerEntryDoc,
+    original: LedgerEntryDoc,
+    session: ClientSession,
+  ) => Promise<void>;
 }
 
 const bad = (path: string, message: string) => AppError.validation(message, [{ path, message }]);
@@ -88,6 +110,8 @@ async function insertAndBalance(
     actorType: ctx.actorType,
     actorRole: ctx.actorRole,
     ip: ctx.ip,
+    businessDate: e.businessDate ?? null,
+    ...(e.businessDate ? { createdAt: e.at ?? clock.now() } : {}),
   }));
   const created = await LedgerEntry.create(docs, { session, ordered: true });
 
@@ -202,7 +226,12 @@ export const ledgerService = {
    * Storno: teskari ishorali `reversal` yozuvi. Ikki marta storno va stornoni storno qilish — 409.
    * Asl yozuv o'zgarmaydi; faqat `reversedById` null dan bir marta to'ldiriladi (native, filtr `{_id, reversedById:null}`).
    */
-  async reverse(entryId: string, reason: string, ctx: FinanceCtx): Promise<LedgerEntryDoc> {
+  async reverse(
+    entryId: string,
+    reason: string,
+    ctx: FinanceCtx,
+    opts: ReverseOptions = {},
+  ): Promise<LedgerEntryDoc> {
     const why = (reason ?? '').trim();
     if (why.length < 3) throw bad('reason', 'Storno sababi majburiy (kamida 3 belgi)');
     if (why.length > 300) throw bad('reason', 'Sabab juda uzun');
@@ -227,6 +256,8 @@ export const ledgerService = {
                 idempotencyKey: `reversal:${orig.id}`,
                 reversesId: orig._id,
                 note: why,
+                businessDate: opts.businessDate ?? null,
+                at: opts.at,
               },
             ],
             ctx,
@@ -239,11 +270,16 @@ export const ledgerService = {
           );
           if (res.matchedCount !== 1)
             throw AppError.conflict('Bu yozuv allaqachon storno qilingan');
+          if (opts.inTransaction) await opts.inTransaction(rev as LedgerEntryDoc, orig, session);
           return rev as LedgerEntryDoc;
         });
       } catch (err) {
         if (isBalanceRace(err) && attempt < 3) continue;
-        if (isDuplicateKeyError(err))
+        // reversesId yoki `reversal:<id>` kaliti to'qnashuvi = allaqachon storno (boshqa dup key o'z xatosi bilan ketadi)
+        if (
+          isDuplicateKeyError(err) &&
+          (keyPatternOf(err).reversesId || keyPatternOf(err).idempotencyKey)
+        )
           throw AppError.conflict('Bu yozuv allaqachon storno qilingan');
         throw err;
       }

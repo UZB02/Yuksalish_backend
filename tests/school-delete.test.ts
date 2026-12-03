@@ -180,6 +180,14 @@ const SEEDERS: Record<string, Seeder> = {
   }),
   financeFeePlans: ({ sid, tag }) => ({ schoolId: sid, name: `fp-${tag}` }),
   financeCounters: ({ sid, tag }) => ({ schoolId: sid, kind: 'contract', key: `k-${tag}` }),
+  financeCashDays: ({ sid, tag }) => ({ schoolId: sid, cashierId: oid(), date: `d-${tag}` }),
+  financeFiscalReceipts: ({ sid, tag }) => ({
+    schoolId: sid,
+    ledgerEntryId: oid(),
+    receiptNo: `r-${tag}`,
+    total: 1,
+    vat: 0,
+  }),
   // 'users' qadami uchun hujjat foydalanuvchilar sifatida alohida yaratiladi (seedUsers)
   users: () => ({}),
 };

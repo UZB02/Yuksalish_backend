@@ -1,16 +1,20 @@
+import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { expect } from 'vitest';
 import { beforeAll, beforeEach } from 'vitest';
+import { CashDay } from '../../src/models/CashDay';
 import { Charge } from '../../src/models/Charge';
 import { Contract } from '../../src/models/Contract';
 import { ContractAmendment } from '../../src/models/ContractAmendment';
 import { Discount } from '../../src/models/Discount';
 import { FeePlan } from '../../src/models/FeePlan';
 import { FinanceCounter } from '../../src/models/FinanceCounter';
+import { FiscalReceipt } from '../../src/models/FiscalReceipt';
 import { LedgerEntry } from '../../src/models/LedgerEntry';
 import { Setting } from '../../src/models/Setting';
 import { StudentBalance } from '../../src/models/StudentBalance';
+import { clock } from '../../src/utils/clock';
 import { financeRuntime } from '../../src/modules/finance/finance.runtime';
 import {
   app,
@@ -25,17 +29,25 @@ import {
 } from './index';
 
 export const FIN_MODELS = [
+  CashDay,
   Charge,
   Contract,
   ContractAmendment,
   Discount,
   FeePlan,
   FinanceCounter,
+  FiscalReceipt,
   LedgerEntry,
   StudentBalance,
 ];
 
-export const FIN_PERMS = ['finance.view', 'finance.manage', 'finance.approve'];
+export const FIN_PERMS = [
+  'finance.view',
+  'finance.manage',
+  'finance.approve',
+  'finance.cash',
+  'finance.reports',
+];
 
 /** Har test fayli uchun baza + moliya kolleksiyalari (o'zgarmaslar native tozalanadi) */
 export function useFinanceDb() {
@@ -216,3 +228,34 @@ export const setFinance = (schoolId: string, extra: Record<string, unknown> = {}
     { $set: { value: { enabled, ...extra } } },
     { upsert: true },
   );
+
+/** Vaqtni qotiradi (UTC ISO) */
+export const at = (iso: string) => clock.set(() => new Date(iso));
+
+/** Maktab xodimi (ruxsatlar bilan) + token */
+export async function makeStaff(schoolId: string, username: string, permissions: string[]) {
+  const user = await makeUser({ username, role: 'school_admin', schoolId, permissions });
+  return { id: user.id as string, token: (await login(username)).token };
+}
+
+/** To'lov so'rovi tanasi (har chaqiruvda yangi idempotentlik kaliti) */
+export const payBody = (
+  studentId: string,
+  amount = 100_000,
+  over: Record<string, unknown> = {},
+) => ({
+  studentId,
+  amount,
+  method: 'cash',
+  idempotencyKey: randomUUID(),
+  ...over,
+});
+
+/** O'quvchi qoldig'i (jurnal ishorasi: musbat = qarz, manfiy = avans) */
+export const balanceOf = async (schoolId: string, studentId: string) =>
+  (
+    await StudentBalance.collection.findOne({
+      schoolId: new mongoose.Types.ObjectId(schoolId),
+      studentId: new mongoose.Types.ObjectId(studentId),
+    })
+  )?.balance ?? 0;

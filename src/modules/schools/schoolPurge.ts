@@ -6,12 +6,14 @@ import { AuditLog } from '../../models/AuditLog';
 import { BehaviorType } from '../../models/BehaviorType';
 import { BrandingAsset } from '../../models/BrandingAsset';
 import { ClassModel } from '../../models/Class';
+import { CashDay } from '../../models/CashDay';
 import { Charge } from '../../models/Charge';
 import { Contract } from '../../models/Contract';
 import { ContractAmendment } from '../../models/ContractAmendment';
 import { Discount } from '../../models/Discount';
 import { FeePlan } from '../../models/FeePlan';
 import { FinanceCounter } from '../../models/FinanceCounter';
+import { FiscalReceipt } from '../../models/FiscalReceipt';
 import { LedgerEntry } from '../../models/LedgerEntry';
 import { StudentBalance } from '../../models/StudentBalance';
 import { ClassSubject } from '../../models/ClassSubject';
@@ -162,6 +164,8 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchool('financeContracts', 'Moliya: shartnomalar', Contract),
   bySchool('financeFeePlans', 'Moliya: tariflar', FeePlan),
   bySchool('financeCounters', 'Moliya: raqam hisoblagichlari', FinanceCounter),
+  bySchool('financeCashDays', 'Moliya: kassa kunlari', CashDay),
+  bySchoolNative('financeFiscalReceipts', 'Moliya: fiskal cheklar', FiscalReceipt),
   // Fayllar va import
   bySchool('photos', "Rasmlar (o'quvchi/o'qituvchi)", Photo),
   bySchool('importSessions', 'Import sessiyalari', ImportSession),

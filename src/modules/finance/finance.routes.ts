@@ -7,6 +7,8 @@ import { authenticate } from '../../middlewares/authenticate';
 import { authorize, requireAnyPermission, requirePermission } from '../../middlewares/authorize';
 import { tenant } from '../../middlewares/tenant';
 import { validate } from '../../middlewares/validate';
+import { cashReportService } from './cash.report';
+import { cashDayDto, cashDayService } from './cashday.service';
 import { chargesService } from './charges.service';
 import { contractsService } from './contracts.service';
 import { discountsService } from './discounts.service';
@@ -19,13 +21,20 @@ import {
   toLedgerDto,
 } from './finance.dto';
 import { financeGate, requireReplicaSet } from './finance.guard';
+import { financeCtx } from './finance.runtime';
 import { currentPeriod } from './finance.period';
 import { financeReadService } from './finance.read.service';
+import { paymentsService } from './payments.service';
+import { receiptService } from './receipt.service';
 import {
   amendmentBody,
   cancelBody,
+  cashDayCloseBody,
+  cashDayListQuery,
+  cashDayReopenBody,
   contractCreateBody,
   contractListQuery,
+  dailyReportQuery,
   discountCreateBody,
   discountListQuery,
   discountRevokeBody,
@@ -34,7 +43,10 @@ import {
   feePlanUpdateBody,
   idParams,
   ledgerQuery,
+  paymentBody,
   recalcConfirmBody,
+  refundBody,
+  reverseBody,
   runBody,
   terminateBody,
 } from './finance.schema';
@@ -61,6 +73,10 @@ const guards = (guard: RequestHandler): Guards => ({
 const view = guards(requirePermission('finance.view'));
 const manage = guards(requirePermission('finance.manage'));
 const approve = guards(requirePermission('finance.approve'));
+const cash = guards(requirePermission('finance.cash'));
+const cashOrApprove = guards(requireAnyPermission('finance.cash', 'finance.approve'));
+const receiptAccess = guards(requireAnyPermission('finance.cash', 'finance.view'));
+const cashOrReports = guards(requireAnyPermission('finance.cash', 'finance.reports'));
 const feePlanRead = guards(requireAnyPermission('finance.view', 'finance.manage'));
 // Faqat superadmin (X-School-Id bilan): chegirma yaratish/bekor qilish
 const superOnly: Guards = guards(authorize('superadmin'));
@@ -251,5 +267,86 @@ financeRouter.get(
       req.query as never,
     );
     ok(res, items.map(toLedgerDto), meta);
+  }),
+);
+
+// ---- Kassa (F2): to'lov, storno, qaytarish, kvitansiya, kassa kuni, kunlik hisobot ----
+const fctx = (req: Parameters<typeof getCtx>[0]) => financeCtx(getCtx(req), sid(req));
+const cashDto = (r: { entry: Parameters<typeof toLedgerDto>[0]; balance: number }) => ({
+  ...toLedgerDto(r.entry),
+  balance: r.balance,
+});
+
+financeRouter.post(
+  '/payments',
+  ...cash.write,
+  validate({ body: paymentBody }),
+  asyncHandler(async (req, res) => {
+    const r = await paymentsService.createPayment(fctx(req), req.body);
+    ok(res, cashDto(r), undefined, r.idempotent ? 200 : 201);
+  }),
+);
+financeRouter.post(
+  '/entries/:id/reverse',
+  ...cashOrApprove.write,
+  validate({ params: idParams, body: reverseBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, toLedgerDto(await paymentsService.reverseEntry(fctx(req), idOf(req), req.body.reason)));
+  }),
+);
+financeRouter.post(
+  '/refunds',
+  ...approve.write,
+  validate({ body: refundBody }),
+  asyncHandler(async (req, res) => {
+    const r = await paymentsService.createRefund(fctx(req), req.body);
+    ok(res, cashDto(r), undefined, r.idempotent ? 200 : 201);
+  }),
+);
+financeRouter.get(
+  '/receipts/:id.pdf',
+  ...receiptAccess.read,
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    const { buf, filename } = await receiptService.pdf(sid(req), idOf(req));
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${filename}"`,
+      'Cache-Control': 'no-store',
+    });
+    res.status(200).end(buf);
+  }),
+);
+financeRouter.get(
+  '/cash-days',
+  ...cashOrReports.read,
+  validate({ query: cashDayListQuery }),
+  asyncHandler(async (req, res) => {
+    const { items, meta } = await cashDayService.list(fctx(req), req.query as never);
+    ok(res, items.map(cashDayDto), meta);
+  }),
+);
+financeRouter.post(
+  '/cash-days/close',
+  ...cashOrApprove.write,
+  validate({ body: cashDayCloseBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, cashDayDto(await cashDayService.close(fctx(req), req.body)));
+  }),
+);
+financeRouter.post(
+  '/cash-days/:id/reopen',
+  ...approve.write,
+  validate({ params: idParams, body: cashDayReopenBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, cashDayDto(await cashDayService.reopen(fctx(req), idOf(req), req.body.reason)));
+  }),
+);
+financeRouter.get(
+  '/reports/daily',
+  ...cashOrReports.read,
+  validate({ query: dailyReportQuery }),
+  asyncHandler(async (req, res) => {
+    ok(res, await cashReportService.daily(fctx(req), req.query as never));
   }),
 );
