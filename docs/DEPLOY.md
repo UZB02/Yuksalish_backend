@@ -258,6 +258,13 @@ cd /opt/yuksalish/Yuksalish_backend
    ./deploy/backup.sh && ls -lh /var/backups/yuksalish | tail -3
    ```
    Zaxirani boshqa joyga ham ko'chiring (8-bo'lim). Zaxirasiz davom etmang.
+   Tashqi zaxira (M4) hali sozlanmagan bo'lsa, eng yangi faylni **o'z kompyuteringizga** yuklab oling (PowerShell):
+   `scp yuksalish@VPS_IP:/var/backups/yuksalish/yuksalish_<eng_yangi>.archive.gz D:\Zaxira\` va fayl hajmi serverdagidek ekanini tekshiring.
+   Keyin solishtirish uchun asosiy kolleksiyalar sonini yozib qo'ying:
+   ```bash
+   docker compose -f docker-compose.prod.yml exec mongo sh -c \
+     'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --quiet yuksalish --eval "[\"schools\",\"users\",\"students\",\"scores\",\"subjectgrades\",\"attendancerecords\"].map(c=>c+\": \"+db[c].countDocuments()).join(\"\n\")"'
+   ```
 2. **Kalit fayl** (replica a'zolari/auth uchun; mongo konteyneri `mongodb` = uid 999 sifatida o'qiydi):
    ```bash
    mkdir -p deploy/secrets
@@ -291,7 +298,8 @@ cd /opt/yuksalish/Yuksalish_backend
    ```bash
    docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml up -d --build
    ```
-   **Eslatma:** `deploy/update.sh` hozircha override ni BILMAYDI (3/4-qadamda faqat `-f docker-compose.prod.yml`). Replica set ga o'tgandan keyin `update.sh` ni ishlatmang yoki uni `-f docker-compose.replset.yml` ni ham beradigan qilib yangilang (keyingi qadam, alohida o'zgarish); `backup.sh` va `.env` dagi `COMPOSE_FILE` esa o'zgartirishsiz ishlaydi (mongodump localhost ga ulanadi).
+   `deploy/update.sh` buni o'zi biladi: `deploy/secrets/mongo-keyfile` mavjud bo'lsa ikkala faylni ishlatadi (ekranda "Mongo replica set rejimi" chiqadi). Serverdagi `.env` da `COMPOSE_FILE=docker-compose.prod.yml:docker-compose.replset.yml` qiling, aks holda oddiy `docker compose up -d` mongo ni standalone qilib qayta turg'izadi. `backup.sh` o'zgartirishsiz ishlaydi (`exec` ishlayotgan konteynerga ulanadi).
+   1-qadamdagi kolleksiyalar sonini qayta tekshiring: hammasi bir xil bo'lishi kerak.
 8. **ORQAGA QAYTISH**: `docker compose -f docker-compose.prod.yml up -d mongo api web`: override siz mongo standalone qayta turadi, ma'lumot saqlanadi (replica set konfiguratsiyasi `local` bazada qoladi, zararsiz); api URI da `replicaSet` yo'q. Ma'lumot buzilgan bo'lsa: 8-bo'limdagi "Zaxiradan tiklash" bilan 1-qadamdagi zaxirani tiklang.
 
 ## 9. Yangilash (yangi versiya chiqarganda)

@@ -12,6 +12,14 @@ PUBLIC_DIR="${PUBLIC_DIR:-$ROOT_DIR/Yuksalish-publik}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-120}"   # soniya
 
 cd "$BACKEND_DIR"
+
+# Mongo replica set (docs/DEPLOY.md 9a): kalit fayl bor bo'lsa override ham ishlatiladi.
+# Aks holda `up` mongo ni standalone qilib qayta turg'izadi va api (replicaSet=rs0) ulana olmaydi.
+COMPOSE=(docker compose -f docker-compose.prod.yml)
+if [ -f deploy/secrets/mongo-keyfile ]; then
+  COMPOSE+=(-f docker-compose.replset.yml)
+  echo "Mongo replica set rejimi (docker-compose.replset.yml)"
+fi
 [ -f .env ] || { echo "XATO: $BACKEND_DIR/.env topilmadi" >&2; exit 1; }
 
 echo "==> 1/4 Zaxira nusxa"
@@ -28,11 +36,11 @@ else
 fi
 
 echo "==> 3/4 Build va qayta ishga tushirish"
-docker compose -f docker-compose.prod.yml up -d --build
+"${COMPOSE[@]}" up -d --build
 
 echo "==> 4/4 api health kutilmoqda (${HEALTH_TIMEOUT}s gacha)"
 deadline=$((SECONDS + HEALTH_TIMEOUT))
-until docker compose -f docker-compose.prod.yml exec -T api node -e \
+until "${COMPOSE[@]}" exec -T api node -e \
   "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; do
   if [ "$SECONDS" -ge "$deadline" ]; then
     echo "XATO: api ${HEALTH_TIMEOUT}s ichida sog'lom bo'lmadi. Loglar: docker compose logs --tail=100 api" >&2
@@ -41,5 +49,5 @@ until docker compose -f docker-compose.prod.yml exec -T api node -e \
   sleep 3
 done
 
-docker compose -f docker-compose.prod.yml ps
+"${COMPOSE[@]}" ps
 echo "Yangilash tugadi."
