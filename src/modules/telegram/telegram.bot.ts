@@ -1,3 +1,4 @@
+import { School } from '../../models/School';
 import { User } from '../../models/User';
 import { todayTashkent } from '../../utils/clock';
 import type { BotReply, IncomingMessage } from './telegram.client';
@@ -32,6 +33,14 @@ export const HELP_TEXT = [
   '/help — yordam',
   '/stop — hisobni uzish',
 ].join('\n');
+
+const SCHOOL_INACTIVE_REPLY = 'Maktabingiz nofaol. Batafsil maktab rahbariyatidan so‘rang.';
+
+/** Maktabga bog'langan foydalanuvchi: maktab faol (chiqindonda/o'chirilmoqda emas) bo'lishi shart */
+async function schoolUsable(schoolId: unknown): Promise<boolean> {
+  if (!schoolId) return true;
+  return !!(await School.exists({ _id: schoolId, isActive: true, deletingAt: null, trashedAt: null }));
+}
 
 const NEW_LINK_HINT =
   "Admin panelda profil sahifasidan yangi havola oling va qayta urinib ko'ring.";
@@ -76,6 +85,7 @@ export async function handleIncoming(msg: IncomingMessage): Promise<string | nul
     if (user.role !== 'teacher') {
       return "Bu buyruqlar faqat o'qituvchilar uchun.";
     }
+    if (!(await schoolUsable(user.schoolId))) return SCHOOL_INACTIVE_REPLY;
     return teacherCommandReply(
       { id: user.id, schoolId: user.schoolId ? String(user.schoolId) : null },
       cmd as TeacherCommand,
@@ -93,6 +103,7 @@ export async function handleIncoming(msg: IncomingMessage): Promise<string | nul
     if (user.role !== 'school_admin' && user.role !== 'superadmin') {
       return 'Bu buyruq rahbariyat uchun.';
     }
+    if (!(await schoolUsable(user.schoolId))) return SCHOOL_INACTIVE_REPLY;
     return reportCommandReply(
       { role: user.role, schoolId: user.schoolId ? String(user.schoolId) : null },
       cmd as ReportCommand,

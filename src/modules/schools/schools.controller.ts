@@ -56,6 +56,16 @@ export const deletePreview = asyncHandler(async (req, res) => {
   ok(res, await schoolDeletion.preview(String(req.params.id)));
 });
 
-export const remove = asyncHandler(async (req, res) => {
-  ok(res, await schoolDeletion.remove(getCtx(req), String(req.params.id), req.body));
+/** 1-bosqich: chiqindonga (darhol o'chmaydi) */
+export const trash = asyncHandler(async (req, res) => {
+  ok(res, await schoolDeletion.trash(getCtx(req), String(req.params.id), req.body));
+});
+
+export const restore = asyncHandler(async (req, res) => {
+  ok(res, await schoolDeletion.restore(getCtx(req), String(req.params.id), req.body));
+});
+
+/** Chiqindondagi maktabni muddatidan oldin butunlay o'chirish */
+export const purge = asyncHandler(async (req, res) => {
+  ok(res, await schoolDeletion.purgeNow(getCtx(req), String(req.params.id), req.body));
 });

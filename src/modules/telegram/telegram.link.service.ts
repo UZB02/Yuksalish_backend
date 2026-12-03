@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { Types } from 'mongoose';
+import { School } from '../../models/School';
 import { TelegramLinkToken } from '../../models/TelegramLinkToken';
 import { TelegramOutbox } from '../../models/TelegramOutbox';
 import { User } from '../../models/User';
@@ -83,6 +84,13 @@ export async function linkChat(
   if (!row) return { ok: false, reason: 'invalid' };
   const user = await User.findById(row.userId).select('fullName isActive schoolId role');
   if (!user || !user.isActive) return { ok: false, reason: 'inactive' };
+  // Nofaol/chiqindondagi maktab foydalanuvchisi ulanmaydi
+  if (
+    user.schoolId &&
+    !(await School.exists({ _id: user.schoolId, isActive: true, deletingAt: null, trashedAt: null }))
+  ) {
+    return { ok: false, reason: 'inactive' };
+  }
 
   // Bu chat boshqa foydalanuvchiga ulangan bo'lsa — o'sha ulanish ko'chiriladi
   const others = await User.find({

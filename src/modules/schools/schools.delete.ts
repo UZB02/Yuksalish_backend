@@ -4,12 +4,14 @@ import { AppError } from '../../core/errors';
 import { logger } from '../../core/logger';
 import { AuditLog } from '../../models/AuditLog';
 import { School, type SchoolDoc } from '../../models/School';
+import { TelegramOutbox } from '../../models/TelegramOutbox';
 import { User } from '../../models/User';
 import { isId } from '../../utils/helpers';
 import { authService } from '../auth/auth.service';
 import { publicCache } from '../public/public.cache';
 import { ratingEvents } from '../ratings/ratings.events';
 import { clearChatCommands } from '../telegram/telegram.commands';
+import { toSchoolDto } from './schools.service';
 import { SCHOOL_PURGE_STEPS, SWEEP_KEYS, countStep, purgeStep, type PurgeCtx } from './schoolPurge';
 
 /** Parolni noto'g'ri kiritish chegarasi: foydalanuvchi bo'yicha, oyna ichida */
@@ -57,7 +59,16 @@ async function buildCtx(school: SchoolDoc): Promise<PurgeCtx> {
 }
 
 export interface DeletePreview {
-  school: { id: string; name: string; slug: string; isActive: boolean; deletingAt: Date | null };
+  school: {
+    id: string;
+    name: string;
+    slug: string;
+    isActive: boolean;
+    deletingAt: Date | null;
+    inactiveSince: Date | null;
+    trashedAt: Date | null;
+    purgeAfter: Date | null;
+  };
   items: { key: string; label: string; count: number }[];
   total: number;
   users: { teachers: number; schoolAdmins: number };
@@ -90,6 +101,9 @@ async function preview(id: string): Promise<DeletePreview> {
       slug: school.slug,
       isActive: school.isActive,
       deletingAt: school.deletingAt ?? null,
+      inactiveSince: school.inactiveSince ?? null,
+      trashedAt: school.trashedAt ?? null,
+      purgeAfter: school.purgeAfter ?? null,
     },
     items,
     total: items.reduce((s, i) => s + i.count, 0),
@@ -116,23 +130,144 @@ async function verifyActorPassword(ctx: Ctx, password: string): Promise<void> {
   attempts.delete(actor.id);
 }
 
-const startAudit = (ctx: Ctx, school: SchoolDoc, action: string, after: Record<string, unknown>) =>
+/** Kim nomidan: so'rovdagi superadmin yoki fon jarayoni (chiqindonga yuborgan superadmin nomidan) */
+interface Actor {
+  id: string;
+  ip?: string | null;
+  system?: boolean;
+}
+const actorOf = (ctx: Ctx): Actor => ({ id: ctx.actor.id, ip: ctx.ip ?? null });
+
+const startAudit = (actor: Actor, school: SchoolDoc, action: string, after: Record<string, unknown>) =>
   // Muhim amal: audit yozilmasa o'chirish BOSHLANMAYDI (auditService.log xatoni yutadi, shuning uchun to'g'ridan-to'g'ri)
   AuditLog.create({
-    userId: new Types.ObjectId(ctx.actor.id),
+    userId: new Types.ObjectId(actor.id),
     schoolId: null,
     action,
     entity: 'school',
     entityId: school.id,
     before: null,
-    after,
-    ip: ctx.ip ?? null,
+    after: actor.system ? { ...after, by: 'system' } : after,
+    ip: actor.ip ?? null,
   });
 
-export interface DeleteInput {
+/** Chiqindonga yuborishdan oldin maktab kamida shuncha vaqt nofaol turishi kerak */
+export const TRASH_MIN_INACTIVE_MS = 24 * 3_600_000;
+const DAY_MS = 86_400_000;
+
+export interface TrashInput {
   confirmName: string;
   password: string;
   acknowledge: true;
+  retentionDays: number;
+}
+
+export interface PurgeInput {
+  confirmName: string;
+  password: string;
+  acknowledge: true;
+}
+
+function assertName(school: SchoolDoc, confirmName: string) {
+  if (confirmName.trim() !== school.name.trim()) {
+    throw AppError.validation('Maktab nomi mos kelmadi', [
+      { path: 'confirmName', message: 'Maktab nomini aynan kiriting' },
+    ]);
+  }
+}
+
+const trashInfo = (school: SchoolDoc) => ({
+  id: school.id as string,
+  name: school.name,
+  trashedAt: school.trashedAt ?? null,
+  purgeAfter: school.purgeAfter ?? null,
+});
+
+/**
+ * 1-bosqich: maktab chiqindonga tushadi (hech narsa o'chirilmaydi). Shartlar: nofaol (kamida 24 soat),
+ * nom aynan, superadmin paroli, tasdiq. `retentionDays` dan keyin fon jarayoni butunlay o'chiradi.
+ * Maktab nofaol bo'lgani uchun login, public, Telegram va cronlar uni allaqachon chetlab o'tadi.
+ */
+async function trash(ctx: Ctx, id: string, input: TrashInput) {
+  const school = await findSchool(id);
+  if (school.deletingAt) throw AppError.conflict("Maktab allaqachon o'chirilmoqda");
+  if (school.trashedAt) throw AppError.conflict('Maktab allaqachon chiqindonda');
+  if (school.isActive) throw AppError.conflict('Avval maktabni nofaol qiling');
+  // Eski nofaol maktablarda inactiveSince yo'q: updatedAt (kechroq bo'lishi mumkin, ya'ni qattiqroq) olinadi
+  const since = school.inactiveSince ?? school.updatedAt;
+  const waitMs = since.getTime() + TRASH_MIN_INACTIVE_MS - Date.now();
+  if (waitMs > 0) {
+    const hours = Math.ceil(waitMs / 3_600_000);
+    throw AppError.conflict(
+      `Maktab kamida 24 soat nofaol turishi kerak. ${hours} soatdan so'ng qayta urinib ko'ring`,
+    );
+  }
+  assertName(school, input.confirmName);
+  await verifyActorPassword(ctx, input.password);
+
+  const now = new Date();
+  const purgeAfter = new Date(now.getTime() + input.retentionDays * DAY_MS);
+  const updated = await School.findOneAndUpdate(
+    { _id: school._id, isActive: false, trashedAt: null, deletingAt: null },
+    {
+      $set: {
+        trashedAt: now,
+        purgeAfter,
+        trashedBy: new Types.ObjectId(ctx.actor.id),
+      },
+    },
+    { new: true },
+  );
+  if (!updated) throw AppError.conflict("Maktab holati o'zgardi, sahifani yangilang");
+
+  ratingEvents.cancel(updated.id as string);
+  publicCache.clear();
+  // Navbatda turgan Telegram xabarlari yuborilmaydi (tiklansa ham eskirgan bo'ladi)
+  const { userIds } = await buildCtx(updated);
+  if (userIds.length) {
+    await TelegramOutbox.deleteMany({ userId: { $in: userIds }, status: 'pending' });
+  }
+
+  await startAudit(actorOf(ctx), updated, 'school.trash', {
+    name: updated.name,
+    slug: updated.slug,
+    retentionDays: input.retentionDays,
+    purgeAfter,
+  });
+  logger.warn(
+    { schoolId: updated.id, name: updated.name, by: ctx.actor.id, purgeAfter },
+    'Maktab chiqindonga yuborildi',
+  );
+  return trashInfo(updated);
+}
+
+/** Chiqindondan tiklash (superadmin paroli). Maktab NOFAOL holda qaytadi: alohida faollashtiriladi */
+async function restore(ctx: Ctx, id: string, input: { password: string }) {
+  const school = await findSchool(id);
+  if (school.deletingAt) {
+    throw AppError.conflict("Butunlay o'chirish boshlangan, maktabni tiklab bo'lmaydi");
+  }
+  if (!school.trashedAt) throw AppError.conflict('Maktab chiqindonda emas');
+  await verifyActorPassword(ctx, input.password);
+  if (inFlight.has(school.id as string)) {
+    throw AppError.conflict("Maktab hozir o'chirilmoqda, tiklab bo'lmaydi");
+  }
+
+  const updated = await School.findOneAndUpdate(
+    { _id: school._id, trashedAt: { $ne: null }, deletingAt: null },
+    // 24 soatlik kutish qayta boshlanadi: tiklab, darhol yana chiqindonga yuborib bo'lmaydi
+    { $set: { trashedAt: null, purgeAfter: null, trashedBy: null, inactiveSince: new Date() } },
+    { new: true },
+  );
+  if (!updated) throw AppError.conflict("Maktab holati o'zgardi, sahifani yangilang");
+
+  await startAudit(actorOf(ctx), updated, 'school.restore', {
+    name: updated.name,
+    slug: updated.slug,
+    trashedAt: school.trashedAt,
+  });
+  logger.warn({ schoolId: updated.id, by: ctx.actor.id }, 'Maktab chiqindondan tiklandi');
+  return { restored: true as const, school: toSchoolDto(updated) };
 }
 
 export interface DeleteResult {
@@ -144,28 +279,68 @@ export interface DeleteResult {
   superadminsRepaired: number;
 }
 
-async function remove(ctx: Ctx, id: string, input: DeleteInput): Promise<DeleteResult> {
-  const school = await findSchool(id);
-
-  if (school.isActive) throw AppError.conflict('Avval maktabni nofaol qiling');
-  if (input.confirmName.trim() !== school.name.trim()) {
-    throw AppError.validation('Maktab nomi mos kelmadi', [
-      { path: 'confirmName', message: 'Maktab nomini aynan kiriting' },
-    ]);
-  }
-  await verifyActorPassword(ctx, input.password);
-
+async function runExclusive(actor: Actor, school: SchoolDoc): Promise<DeleteResult> {
   const sid = school.id as string;
   if (inFlight.has(sid)) throw AppError.conflict("Bu maktabni o'chirish allaqachon davom etmoqda");
   inFlight.add(sid);
   try {
-    return await run(ctx, school);
+    return await run(actor, school);
   } finally {
     inFlight.delete(sid);
   }
 }
 
-async function run(ctx: Ctx, school: SchoolDoc): Promise<DeleteResult> {
+/**
+ * 2-bosqich (qo'lda, muddatidan oldin): faqat chiqindondagi yoki yarim yo'lda qolgan maktab.
+ * Nom + parol + tasdiq qayta so'raladi.
+ */
+async function purgeNow(ctx: Ctx, id: string, input: PurgeInput): Promise<DeleteResult> {
+  const school = await findSchool(id);
+  if (!school.trashedAt && !school.deletingAt) {
+    throw AppError.conflict('Avval maktabni chiqindonga yuboring');
+  }
+  if (school.isActive) throw AppError.conflict('Avval maktabni nofaol qiling');
+  assertName(school, input.confirmName);
+  await verifyActorPassword(ctx, input.password);
+  return runExclusive(actorOf(ctx), school);
+}
+
+/**
+ * Fon jarayoni (cron): muddati o'tgan chiqindon maktablari va yarim yo'lda qolganlarini butunlay o'chiradi.
+ * Hech qachon tashlamaydi; har maktab alohida (biri yiqilsa boshqalari davom etadi).
+ */
+export async function runSchoolTrashPurge(now = new Date()): Promise<number> {
+  let done = 0;
+  try {
+    const due = await School.find({
+      isActive: false,
+      $or: [
+        { trashedAt: { $ne: null }, purgeAfter: { $lte: now } },
+        // Oldin boshlanib xato bilan to'xtagan o'chirish (chiqindon orqali kelgan bo'lsa)
+        { trashedAt: { $ne: null }, deletingAt: { $ne: null } },
+      ],
+    });
+    for (const school of due) {
+      if (inFlight.has(school.id as string)) continue;
+      const actorId = school.trashedBy ? String(school.trashedBy) : null;
+      if (!actorId) {
+        logger.error({ schoolId: school.id }, "Chiqindon purge: trashedBy yo'q, o'tkazib yuborildi");
+        continue;
+      }
+      try {
+        await runExclusive({ id: actorId, system: true }, school);
+        done++;
+      } catch (err) {
+        logger.error({ err, schoolId: school.id }, 'Chiqindon purge xatosi (keyingi safar davom etadi)');
+      }
+    }
+  } catch (err) {
+    logger.error({ err }, 'Chiqindon purge xatosi');
+  }
+  return done;
+}
+
+async function run(actor: Actor, school: SchoolDoc): Promise<DeleteResult> {
   const sid = school.id as string;
   const resumed = !!school.deletingAt;
 
@@ -185,14 +360,14 @@ async function run(ctx: Ctx, school: SchoolDoc): Promise<DeleteResult> {
   const beforeCounts = Object.fromEntries(before.map((i) => [i.key, i.count]));
 
   // 2) Audit: BOSHLANDI (global yozuv, schoolId=null: maktab audit yozuvlari o'chirilganda saqlanadi)
-  await startAudit(ctx, school, 'school.delete.start', {
+  await startAudit(actor, school, 'school.delete.start', {
     name: school.name,
     slug: school.slug,
     resumed,
     counts: beforeCounts,
   });
   logger.warn(
-    { schoolId: sid, name: school.name, by: ctx.actor.id, resumed, counts: beforeCounts },
+    { schoolId: sid, name: school.name, by: actor.system ? 'system' : actor.id, resumed, counts: beforeCounts },
     "Maktabni butunlay o'chirish BOSHLANDI",
   );
 
@@ -237,7 +412,7 @@ async function run(ctx: Ctx, school: SchoolDoc): Promise<DeleteResult> {
     ratingEvents.schoolRemoved(sid); // kutayotgan hisob bekor, umumiy (maktablar) reyting qayta hisoblanadi
 
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    await startAudit(ctx, school, 'school.delete', {
+    await startAudit(actor, school, 'school.delete', {
       name: school.name,
       slug: school.slug,
       resumed,
@@ -246,7 +421,7 @@ async function run(ctx: Ctx, school: SchoolDoc): Promise<DeleteResult> {
       superadminsRepaired: repaired.modifiedCount,
     });
     logger.warn(
-      { schoolId: sid, name: school.name, by: ctx.actor.id, counts, total },
+      { schoolId: sid, name: school.name, by: actor.system ? 'system' : actor.id, counts, total },
       "Maktab butunlay o'chirildi",
     );
 
@@ -263,14 +438,14 @@ async function run(ctx: Ctx, school: SchoolDoc): Promise<DeleteResult> {
       { err, schoolId: sid },
       "Maktabni o'chirish yarim yo'lda to'xtadi (qayta urinish mumkin)",
     );
-    await auditFailure(ctx, school, err);
+    await auditFailure(actor, school, err);
     throw err;
   }
 }
 
-async function auditFailure(ctx: Ctx, school: SchoolDoc, err: unknown) {
+async function auditFailure(actor: Actor, school: SchoolDoc, err: unknown) {
   try {
-    await startAudit(ctx, school, 'school.delete.failed', {
+    await startAudit(actor, school, 'school.delete.failed', {
       name: school.name,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -279,4 +454,4 @@ async function auditFailure(ctx: Ctx, school: SchoolDoc, err: unknown) {
   }
 }
 
-export const schoolDeletion = { preview, remove };
+export const schoolDeletion = { preview, trash, restore, purgeNow };

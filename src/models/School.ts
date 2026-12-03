@@ -1,4 +1,4 @@
-import { HydratedDocument, Schema, model } from 'mongoose';
+import { HydratedDocument, Schema, Types, model } from 'mongoose';
 
 export interface ISchool {
   name: string;
@@ -11,6 +11,14 @@ export interface ISchool {
   isActive: boolean;
   /** Butunlay o'chirish boshlangan vaqt (null = oddiy maktab). Qo'yilsa maktab "yo'q" hisoblanadi */
   deletingAt: Date | null;
+  /** Oxirgi marta nofaol qilingan vaqt (faol bo'lsa null). Chiqindonga yuborish uchun kamida 24 soat kerak */
+  inactiveSince: Date | null;
+  /** Chiqindonga yuborilgan vaqt (null = chiqindonda emas). Chiqindondagi maktab tahrirlanmaydi/faollashmaydi */
+  trashedAt: Date | null;
+  /** Shu vaqtdan keyin fon jarayoni maktabni butunlay o'chiradi */
+  purgeAfter: Date | null;
+  /** Chiqindonga yuborgan superadmin (fon purge auditi shu foydalanuvchi nomidan yoziladi) */
+  trashedBy: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,6 +34,10 @@ const schoolSchema = new Schema<ISchool>(
     logoHash: { type: String, default: null },
     isActive: { type: Boolean, default: true },
     deletingAt: { type: Date, default: null },
+    inactiveSince: { type: Date, default: null },
+    trashedAt: { type: Date, default: null },
+    purgeAfter: { type: Date, default: null },
+    trashedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true },
 );

@@ -9,6 +9,7 @@ import { runExamSweeper } from '../modules/exam-client/exam-client.sweeper';
 import { runBlockReminders, runExamReminders } from '../modules/telegram/telegram.exams';
 import { runExamCandidatePurge } from '../modules/exams/sessions/candidates.service';
 import { runTimetablePurge } from '../modules/timetable/timetable.purge';
+import { runSchoolTrashPurge } from '../modules/schools/schools.delete';
 import { startParentNotifyWorker } from '../modules/parent-notify/parent-notify.worker';
 import { runParentDigests } from '../modules/parent-notify/parent-notify.digest';
 import { runCharges } from '../modules/finance/charges.service';
@@ -61,6 +62,16 @@ export function startJobs(): void {
     },
     { timezone: 'Asia/Tashkent' },
   );
+  // Har soat (:17): muddati o'tgan chiqindon maktablarini butunlay o'chirish (xatoni o'zi yutadi)
+  cron.schedule(
+    '17 * * * *',
+    () => {
+      void runSchoolTrashPurge().then((n) => {
+        if (n) logger.warn({ n }, "Chiqindondagi maktablar butunlay o'chirildi");
+      });
+    },
+    { timezone: 'Asia/Tashkent' },
+  );
   // Har daqiqa: morningTime shu daqiqaga to'g'ri kelgan maktablar o'qituvchilariga "Bugungi darslarim"
   cron.schedule(
     '* * * * *',
@@ -95,6 +106,6 @@ export function startJobs(): void {
     { timezone: 'Asia/Tashkent' },
   );
   logger.info(
-    'Vazifalar ishga tushdi: reyting 02:00, jadval tozalash 03:00, moliya sverkasi 04:00 va hisobi 06:00, Telegram ertalabki jadval va hisobotlar har daqiqa (Asia/Tashkent)',
+    'Vazifalar ishga tushdi: reyting 02:00, jadval tozalash 03:00, maktab chiqindoni har soat, moliya sverkasi 04:00 va hisobi 06:00, Telegram ertalabki jadval va hisobotlar har daqiqa (Asia/Tashkent)',
   );
 }

@@ -222,8 +222,9 @@ let rootUser: Awaited<ReturnType<typeof makeUser>>;
 
 const preview = (id: string, t = root) =>
   request(app).get(`${API}/${id}/delete-preview`).set(bearer(t));
+// Butunlay o'chirish endi chiqindondagi maktab uchun /purge (chiqindonga yuborish: school-trash.test.ts)
 const del = (id: string, body: object, t = root) =>
-  request(app).post(`${API}/${id}/delete`).set(bearer(t)).send(body);
+  request(app).post(`${API}/${id}/purge`).set(bearer(t)).send(body);
 const good = (name: string) => ({ confirmName: name, password: PASSWORD, acknowledge: true });
 
 beforeEach(async () => {
@@ -233,7 +234,18 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const deactivate = (id: string) => School.updateOne({ _id: id }, { isActive: false });
+/** Maktabni nofaol + chiqindon holatiga keltiradi (purge sharti) */
+const deactivate = (id: string) =>
+  School.updateOne(
+    { _id: id },
+    {
+      isActive: false,
+      inactiveSince: new Date(Date.now() - 2 * 86_400_000),
+      trashedAt: new Date(),
+      purgeAfter: FUTURE,
+      trashedBy: rootUser._id,
+    },
+  );
 
 describe('maktabni butunlay o‘chirish: cascade va izolyatsiya', () => {
   it('A maktab hamma kolleksiyadan o‘chadi, B maktab, global va superadmin o‘zgarmaydi', async () => {
@@ -372,11 +384,11 @@ describe('maktabni butunlay o‘chirish: cascade va izolyatsiya', () => {
 });
 
 describe('maktabni butunlay o‘chirish: himoya qoidalari', () => {
-  it('faol maktab: 409', async () => {
+  it('chiqindonda bo‘lmagan maktab: 409 (purge darhol ishlamaydi)', async () => {
     const a = await seedSchool('a');
     const res = await del(a.school.id, good(a.school.name));
     expect(res.status).toBe(409);
-    expect(res.body.error.message).toBe('Avval maktabni nofaol qiling');
+    expect(res.body.error.message).toBe('Avval maktabni chiqindonga yuboring');
     expect(await School.findById(a.school.id)).not.toBeNull();
     expect(await Score.countDocuments({ schoolId: a.sid })).toBe(REPEAT);
   });
@@ -432,7 +444,7 @@ describe('maktabni butunlay o‘chirish: himoya qoidalari', () => {
       expect((await del(a.school.id, good(a.school.name), t)).status).toBe(403);
       expect((await preview(a.school.id, t)).status).toBe(403);
     }
-    expect((await request(app).post(`${API}/${a.school.id}/delete`).send(good('x'))).status).toBe(
+    expect((await request(app).post(`${API}/${a.school.id}/purge`).send(good('x'))).status).toBe(
       401,
     );
     expect(await School.findById(a.school.id)).not.toBeNull();

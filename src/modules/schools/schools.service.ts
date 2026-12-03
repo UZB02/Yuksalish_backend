@@ -17,11 +17,22 @@ export const toSchoolDto = (s: SchoolDoc) => ({
   hasUploadedLogo: !!s.logoHash,
   isActive: s.isActive,
   deletingAt: s.deletingAt ?? null,
+  inactiveSince: s.inactiveSince ?? null,
+  trashedAt: s.trashedAt ?? null,
+  purgeAfter: s.purgeAfter ?? null,
   createdAt: s.createdAt,
 });
 
 const snapshot = (s: SchoolDoc) => {
-  const { id: _id, createdAt: _c, deletingAt: _d, ...rest } = toSchoolDto(s);
+  const {
+    id: _id,
+    createdAt: _c,
+    deletingAt: _d,
+    inactiveSince: _i,
+    trashedAt: _t,
+    purgeAfter: _p,
+    ...rest
+  } = toSchoolDto(s);
   return rest;
 };
 
@@ -32,8 +43,15 @@ async function findOrFail(id: string): Promise<SchoolDoc> {
 }
 
 export const schoolsService = {
-  async list(q: { page: number; limit: number; search?: string; isActive?: boolean }) {
-    const filter: Record<string, unknown> = {};
+  async list(q: {
+    page: number;
+    limit: number;
+    search?: string;
+    isActive?: boolean;
+    trashed?: boolean;
+  }) {
+    // Standart: chiqindondagilar ko'rinmaydi; trashed=true faqat chiqindonni qaytaradi
+    const filter: Record<string, unknown> = { trashedAt: q.trashed ? { $ne: null } : null };
     if (q.isActive !== undefined) filter.isActive = q.isActive;
     if (q.search) {
       const re = new RegExp(escapeRegex(q.search), 'i');
@@ -109,8 +127,15 @@ export const schoolsService = {
     if (school.deletingAt) {
       throw AppError.conflict("Maktab o'chirilmoqda, uni o'zgartirib bo'lmaydi");
     }
+    if (school.trashedAt) {
+      throw AppError.conflict("Maktab chiqindonda: avval uni tiklang");
+    }
     const before = snapshot(school);
+    const wasActive = school.isActive;
     school.set(patch);
+    if (patch.isActive !== undefined && patch.isActive !== wasActive) {
+      school.inactiveSince = patch.isActive ? null : new Date();
+    }
     await school.save();
 
     await auditService.log({
