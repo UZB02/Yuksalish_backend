@@ -249,7 +249,9 @@ docker compose restart api
 
 ### Bir martalik o'rnatish
 
-**1. Kalit juftligi (o'z kompyuteringizda, serverda EMAS).**
+**1. Kalit juftligi (dasturlashsiz — admin panelda).** Sozlamalar → Telegram bot → Zaxira boti → **"Kalit yaratish"**. Kalit **sizning brauzeringizda** yaratiladi: yopiq kalit `yuksalish-zaxira-kalit-YYYY-MM-DD.txt` fayli bo'lib kompyuterga yuklanadi (serverga hech qachon yuborilmaydi), "Faylni saqladim" belgilangach ochiq kalit serverga o'zi saqlanadi. Faylni **kamida 2 joyda** saqlang (fleshka, bulut). Kalitni almashtirsangiz, eski faylni o'chirmang — eski nusxalar faqat u bilan ochiladi.
+
+Muqobil (ilg'or foydalanuvchi, `age` CLI):
 - Windows: `winget install --id FiloSottile.age`, keyin yangi PowerShell oynasida:
   ```powershell
   age-keygen -o D:\Zaxira\yuksalish-zaxira-kalit.txt
@@ -287,6 +289,10 @@ Telegram'dan keladigan fayllar:
 - `...age.part01`, `...age.part02`, ... — kattaroq bo'lsa, qismlar.
 
 Izohda asl nom, qismlar soni va **SHA-256** (shifrlangan butun faylniki) yoziladi.
+
+**Dasturlashsiz (tavsiya):** barcha qismlarni Telegram'dan yuklab oling → admin panel, Sozlamalar → Telegram bot → Zaxira boti → **"Zaxirani ochish"** → fayllar va kalit faylini tanlang (izohdagi SHA-256 ni qo'ysangiz, mosligi tekshiriladi) → ochilgan `yuksalish_...archive.gz` yuklab olinadi. Hammasi brauzerda bajariladi, fayllar va kalit serverga yuborilmaydi. Keyin quyidagi "Serverga qaytarish" ga o'ting.
+
+Quyida xuddi shu ishni `age` CLI bilan qilish:
 
 **Windows (PowerShell):**
 ```powershell

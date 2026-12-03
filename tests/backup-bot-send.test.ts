@@ -390,11 +390,15 @@ describe('izoh (caption)', () => {
     expect(one).toContain(`age -d -i key.txt -o ${NAME} ${NAME}.age`);
     expect(one).not.toContain('>');
     expect(one).not.toContain('Qism');
+    expect(one).toContain('Zaxirani ochish');
     const first = buildCaption(f, e, 3, 0);
     expect(first).toContain(`cat ${NAME}.age.part* > ${NAME}.age`);
     expect(first).toContain(`copy /b ${NAME}.age.part01 + ${NAME}.age.part02`);
     expect(first).toContain('Qism 1/3');
     expect(first.length).toBeLessThanOrEqual(1024);
+    expect(first).toContain('barcha qismlarni');
+    // Real nom bilan oxirgi qator (age CLI) 1024 da kesilmaydi
+    expect(first).toContain(`age -d -i key.txt -o ${NAME} ${NAME}.age`);
     const mid = buildCaption(f, e, 3, 1);
     expect(mid).toContain('Qism 2/3');
     expect(mid).not.toContain('copy /b');

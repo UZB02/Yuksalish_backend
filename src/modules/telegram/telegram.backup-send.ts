@@ -253,6 +253,12 @@ export function buildCaption(
   ];
   if (total > 1) lines.push(`Qism ${index + 1}/${total}`);
   if (index === 0) {
+    // Asosiy yo'l dasturlashsiz: admin panel brauzerda birlashtiradi va ochadi (fayllar serverga ketmaydi)
+    lines.push(
+      total > 1
+        ? 'Ochish: barcha qismlarni yuklab oling → admin panel, Sozlamalar → Telegram bot → Zaxira boti → "Zaxirani ochish".'
+        : 'Ochish: admin panel, Sozlamalar → Telegram bot → Zaxira boti → "Zaxirani ochish".',
+    );
     if (total > 1) {
       lines.push(
         'Birlashtirish: barcha qismlarni tartib bilan.',
@@ -260,7 +266,7 @@ export function buildCaption(
         `Windows (cmd): copy /b ${n}.age.part01 + ${n}.age.part02 + ... ${n}.age`,
       );
     }
-    lines.push(`Ochish: age -d -i key.txt -o ${n} ${n}.age`);
+    lines.push(`age CLI: age -d -i key.txt -o ${n} ${n}.age`);
   }
   return lines.join('\n').slice(0, 1024);
 }
