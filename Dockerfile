@@ -6,6 +6,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# tsc ~1 GB xotira oladi; serverda (1.7 GB RAM + 2 GB swap) standart heap yetmaydi. Faqat build bosqichi uchun
+ENV NODE_OPTIONS=--max-old-space-size=1536
 # dist/src/server.js va dist/scripts/seed.js (superadmin yaratish) shu yerda hosil bo'ladi
 RUN npm run build && npm prune --omit=dev
 
