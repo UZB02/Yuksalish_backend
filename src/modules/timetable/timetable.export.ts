@@ -47,7 +47,7 @@ export interface TimetableDoc {
 export const cellKey = (weekday: number, lessonNo: number) => `${weekday}:${lessonNo}`;
 const docTitle = (d: TimetableDoc) => `Dars jadvali · ${d.title}${d.draft ? ' · QORALAMA' : ''}`;
 const infoLine = (d: TimetableDoc, generated: string) =>
-  [d.yearName ? `O'quv yili: ${d.yearName}` : null, d.validity, `Yaratilgan: ${generated}`]
+  [d.yearName ? `O'quv yili: ${d.yearName}` : null, d.validity, `Tuzilgan: ${generated}`]
     .filter(Boolean)
     .join('   |   ');
 const roomText = (r: string) => `Xona: ${r}`;
@@ -238,7 +238,7 @@ export async function renderTimetableExcel(
     ovWs.getRow(2).getCell(1).value = overview.sheetTitle;
     ovWs.getRow(2).getCell(1).font = { bold: true, size: 12 };
     ovWs.getRow(3).getCell(1).value = safeText(
-      [first.yearName ? `O'quv yili: ${first.yearName}` : null, `Yaratilgan: ${generated}`]
+      [first.yearName ? `O'quv yili: ${first.yearName}` : null, `Tuzilgan: ${generated}`]
         .filter(Boolean)
         .join('   |   '),
     );

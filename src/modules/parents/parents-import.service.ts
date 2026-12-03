@@ -361,7 +361,7 @@ export const parentsImportService = {
           }
           if (!parentId) {
             changedCount++;
-            skipChanged(r.row, 'Ota-ona yaratilmadi');
+            skipChanged(r.row, "Ota-ona qo'shilmadi");
             continue;
           }
           parentByPhone.set(phone, parentId);

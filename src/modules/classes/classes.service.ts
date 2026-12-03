@@ -185,7 +185,7 @@ export const classesService = {
       const active = await AcademicYear.findOne({ schoolId, isActive: true }).select('_id');
       if (!active) {
         throw AppError.validation("Faol o'quv yili yo'q", [
-          { path: 'academicYearId', message: "Avval o'quv yilini yarating va faollashtiring" },
+          { path: 'academicYearId', message: "Avval o'quv yilini qo'shing va faollashtiring" },
         ]);
       }
       yearId = active.id as string;

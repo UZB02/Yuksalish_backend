@@ -284,7 +284,7 @@ export function renderPdf(layout: ReportLayout, logo?: Buffer | null): Promise<B
       const info = [
         `Maktab: ${layout.meta.school?.name ?? 'Barcha maktablar'}`,
         `Davr: ${fmtPeriod(layout.meta.period)}`,
-        `Yaratilgan: ${fmtDateTime(layout.meta.generatedAt)} (Asia/Tashkent)`,
+        `Tuzilgan: ${fmtDateTime(layout.meta.generatedAt)} (Asia/Tashkent)`,
       ];
       for (const t of info) {
         for (const ln of wrap(doc, t, tw)) {

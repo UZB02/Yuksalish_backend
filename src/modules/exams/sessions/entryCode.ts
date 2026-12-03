@@ -19,7 +19,7 @@ const TAG_LEN = 16;
 
 function derive(info: string): Buffer {
   if (!env.EXAM_PIN_SECRET) {
-    throw AppError.unavailable('EXAM_PIN_SECRET sozlanmagan: kirish kodi yaratib bo‘lmaydi');
+    throw AppError.unavailable('EXAM_PIN_SECRET sozlanmagan: kirish kodi hosil qilib bo‘lmaydi');
   }
   return Buffer.from(
     crypto.hkdfSync(

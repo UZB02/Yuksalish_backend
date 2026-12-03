@@ -20,7 +20,7 @@ export const pinSecretConfigured = (): boolean => !!env.EXAM_PIN_SECRET;
 
 function key(): Buffer {
   if (!env.EXAM_PIN_SECRET) {
-    throw AppError.unavailable('EXAM_PIN_SECRET sozlanmagan: PIN yaratib bo‘lmaydi');
+    throw AppError.unavailable('EXAM_PIN_SECRET sozlanmagan: PIN hosil qilib bo‘lmaydi');
   }
   return Buffer.from(
     crypto.hkdfSync(
@@ -82,5 +82,5 @@ export function uniquePin(salt: string, taken: Set<string>): { pin: string; hash
       return { pin, hash };
     }
   }
-  throw AppError.unavailable('PIN yaratib bo‘lmadi, qayta urinib ko‘ring');
+  throw AppError.unavailable('PIN hosil qilib bo‘lmadi, qayta urinib ko‘ring');
 }

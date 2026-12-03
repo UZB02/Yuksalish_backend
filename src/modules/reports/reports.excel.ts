@@ -103,7 +103,7 @@ export async function renderExcel(layout: ReportLayout): Promise<Buffer> {
   put(layout.title);
   put('Maktab:', layout.meta.school?.name ?? 'Barcha maktablar');
   put('Davr:', fmtPeriod(layout.meta.period));
-  put('Yaratilgan:', `${fmtDateTime(layout.meta.generatedAt)} (Asia/Tashkent)`);
+  put('Tuzilgan:', `${fmtDateTime(layout.meta.generatedAt)} (Asia/Tashkent)`);
   row++;
   for (const k of layout.kpis) {
     const v = k.value;

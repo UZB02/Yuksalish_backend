@@ -454,7 +454,7 @@ describe('Teachers import: login-parollar fayli', () => {
     expect(res.headers['cache-control']).toMatch(/no-store/);
     const rows = await readXlsx(res.body as Buffer);
     expect(rows[0]).toEqual(['F.I.Sh.', 'Telefon', 'Login', 'Parol', 'Holat']);
-    expect(rows[1]).toEqual(['Aliyev Vali', '+998 90 123 45 67', 'vali', 'vali12345', 'Yaratildi']);
+    expect(rows[1]).toEqual(['Aliyev Vali', '+998 90 123 45 67', 'vali', 'vali12345', "Qo'shildi"]);
     expect(rows[2][4]).toBe("Mavjud — o'tkazildi");
     expect(await AuditLog.countDocuments({})).toBe(auditBefore);
     expect(await User.countDocuments({})).toBe(usersBefore);

@@ -733,7 +733,7 @@ async function assertCanUseTemplates(ctx: Ctx, schoolId: string, scope: ExamScop
   if (scope.all) return;
   const s = await examSettings(schoolId);
   if (!s.teachersCanCreateQuizzes) {
-    throw AppError.forbidden("O'qituvchilar nazorat ishi yarata olmaydi (sozlama o'chiq)");
+    throw AppError.forbidden("O'qituvchilar nazorat ishi tuza olmaydi (sozlama o'chiq)");
   }
 }
 

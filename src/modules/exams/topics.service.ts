@@ -234,7 +234,7 @@ export const topicsService = {
     const scope = await resolveExamScope(ctx.actor, schoolId);
     const t = await loadTopic(schoolId, scope, id);
     if (!canEditTopic(ctx.actor, scope, t)) {
-      throw AppError.forbidden("Mavzuni faqat yaratuvchisi yoki ma'muriyat o'zgartira oladi");
+      throw AppError.forbidden("Mavzuni faqat muallifi yoki ma'muriyat o'zgartira oladi");
     }
     const before = summary(t);
     if (body.name !== undefined) {
@@ -272,7 +272,7 @@ export const topicsService = {
     const scope = await resolveExamScope(ctx.actor, schoolId);
     const t = await loadTopic(schoolId, scope, id);
     if (!canEditTopic(ctx.actor, scope, t)) {
-      throw AppError.forbidden("Mavzuni faqat yaratuvchisi yoki ma'muriyat o'chira oladi");
+      throw AppError.forbidden("Mavzuni faqat muallifi yoki ma'muriyat o'chira oladi");
     }
     if ((await totalInTopics(schoolId, [t.id as string])).get(t.id as string)) {
       throw AppError.conflict('Mavzuda savollar bor');
@@ -299,7 +299,7 @@ export const topicsService = {
     if (docs.length !== ids.length) throw notFound();
     if (!docs.every((d) => canEditTopic(ctx.actor, scope, d))) {
       throw AppError.forbidden(
-        "Tartibni faqat ma'muriyat yoki mavzularning yaratuvchisi o'zgartira oladi",
+        "Tartibni faqat ma'muriyat yoki mavzularning muallifi o'zgartira oladi",
       );
     }
     await ExamTopic.bulkWrite(

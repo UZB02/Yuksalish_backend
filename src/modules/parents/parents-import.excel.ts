@@ -61,7 +61,7 @@ export async function buildParentsTemplate(): Promise<Buffer> {
     "Ota-ona F.I.O. — majburiy. Telefon — majburiy, O'zbekiston raqami (+998901234567 yoki 90 123 45 67). Bir qatorda bitta raqam.",
     'Kim — majburiy: ota, ona, vasiy yoki boshqa.',
     "Bitta telefon bir nechta farzandga bog'lanishi mumkin (aka-uka): har farzand uchun alohida qator yozing.",
-    "Mavjud ota-ona hisobining ismi o'zgarmaydi. Qo'shilgan ota-ona parolsiz yaratiladi: kabinetni o'quvchi taklif kodi yoki Telegram orqali faollashtiradi.",
+    "Mavjud ota-ona hisobining ismi o'zgarmaydi. Qo'shilgan ota-ona parolsiz bo'ladi: kabinetni o'quvchi taklif kodi yoki Telegram orqali faollashtiradi.",
     'Cheklov: faqat .xlsx, 5 MB gacha, 1000 tagacha qator.',
   ].forEach((t) => notes.addRow([t]));
   return toBuffer(wb);

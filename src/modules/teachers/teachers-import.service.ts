@@ -139,7 +139,7 @@ async function analyze(schoolId: string, buffer: Buffer): Promise<TeacherImportR
     if (!w.base) {
       err(
         w,
-        "Loginni avtomatik yaratib bo'lmadi (ism lotin harflarida emas) — Login ustunini to'ldiring",
+        "Loginni avtomatik hosil qilib bo'lmadi (ism lotin harflarida emas) — Login ustunini to'ldiring",
       );
       continue;
     }
@@ -311,7 +311,7 @@ export const teachersImportService = {
         });
       } catch (e) {
         const message =
-          e instanceof AppError ? e.message : "Kutilmagan xato — o'qituvchi yaratilmadi";
+          e instanceof AppError ? e.message : "Kutilmagan xato — o'qituvchi qo'shilmadi";
         results.set(r.rowNo, { ...base(r), password: null, status: 'failed', message });
       }
     };

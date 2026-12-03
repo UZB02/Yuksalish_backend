@@ -260,7 +260,7 @@ async function ensureExamTopic(ctx: Ctx, schoolId: string, subjectId: string, ex
     throw e;
   }
   const t = await find();
-  if (!t) throw AppError.unavailable('Mavzuni yaratib bo‘lmadi');
+  if (!t) throw AppError.unavailable('Mavzuni qo‘shib bo‘lmadi');
   return t;
 }
 

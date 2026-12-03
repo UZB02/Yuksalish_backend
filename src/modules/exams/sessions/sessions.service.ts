@@ -244,7 +244,7 @@ export const isCreator = (s: ExamSessionDoc, actor: Actor) => String(s.createdBy
 
 function assertPinSecret() {
   if (!pinSecretConfigured()) {
-    throw AppError.unavailable('EXAM_PIN_SECRET sozlanmagan: PIN yaratib bo‘lmaydi');
+    throw AppError.unavailable('EXAM_PIN_SECRET sozlanmagan: PIN hosil qilib bo‘lmaydi');
   }
 }
 
@@ -291,7 +291,7 @@ export async function findSession(
 
 function assertManager(s: ExamSessionDoc, scope: ExamScope, actor: Actor) {
   if (!scope.all && !isCreator(s, actor)) {
-    throw AppError.forbidden("Imtihonni faqat yaratuvchisi yoki ma'muriyat o'zgartira oladi");
+    throw AppError.forbidden("Imtihonni faqat muallifi yoki ma'muriyat o'zgartira oladi");
   }
 }
 
@@ -539,7 +539,7 @@ async function toDto(ctx: Ctx, scope: ExamScope, docs: ExamSessionDoc[], full: b
  */
 async function freezePool(schoolId: string, s: ExamSessionDoc) {
   const creator = await actorOfUser(String(s.createdBy));
-  if (!creator) throw AppError.conflict('Imtihon yaratuvchisi faol emas, tasdiqlab bo‘lmaydi');
+  if (!creator) throw AppError.conflict('Imtihon muallifi faol emas, tasdiqlab bo‘lmaydi');
   const scope = await resolveExamScope(creator, schoolId);
   const nblocks = normalizeBlocks(s);
   const blockMode = !nblocks[0]!.legacy;
@@ -785,7 +785,7 @@ async function issueEntryCode(s: ExamSessionDoc, participantKey: string): Promis
       if ((e as { code?: number }).code !== 11000) throw e;
     }
   }
-  throw AppError.unavailable('Kirish kodi yaratib bo‘lmadi, qayta urinib ko‘ring');
+  throw AppError.unavailable('Kirish kodi hosil qilib bo‘lmadi, qayta urinib ko‘ring');
 }
 const dropEntryCodes = (sessionId: Types.ObjectId, participantKey?: string) =>
   ExamEntryCode.deleteMany({
@@ -1007,10 +1007,10 @@ export const sessionsService = {
 
     if (!scope.all) {
       if (!settings.teachersCanCreateQuizzes) {
-        throw AppError.forbidden("O'qituvchilar nazorat ishi yarata olmaydi (sozlama o'chiq)");
+        throw AppError.forbidden("O'qituvchilar nazorat ishi tuza olmaydi (sozlama o'chiq)");
       }
       if (body.type !== 'quiz') {
-        throw AppError.forbidden("O'qituvchi faqat nazorat ishi (quiz) yarata oladi");
+        throw AppError.forbidden("O'qituvchi faqat nazorat ishi (quiz) tuza oladi");
       }
       if (!body.subjectId) {
         throw AppError.validation('Fan majburiy', [
@@ -1187,7 +1187,7 @@ export const sessionsService = {
 
     if (body.type !== undefined) {
       if (!scope.all && body.type !== 'quiz') {
-        throw AppError.forbidden("O'qituvchi faqat nazorat ishi (quiz) yarata oladi");
+        throw AppError.forbidden("O'qituvchi faqat nazorat ishi (quiz) tuza oladi");
       }
       s.type = body.type;
     }
@@ -1830,7 +1830,7 @@ export const sessionsService = {
     const s = await findSession(ctx, schoolId, scope, id);
     assertManager(s, scope, ctx.actor);
     if (!['draft', 'scheduled', 'open'].includes(s.status)) {
-      throw AppError.conflict('Bu holatda PIN ni qayta yaratib bo‘lmaydi');
+      throw AppError.conflict('Bu holatda PIN ni qayta hosil qilib bo‘lmaydi');
     }
     const p = s.participants.find((x) => x.key === key);
     if (!p) throw AppError.notFound('Ishtirokchi topilmadi');

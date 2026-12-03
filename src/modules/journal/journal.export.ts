@@ -78,7 +78,7 @@ export async function renderJournalExcel(g: JournalGrid, logo?: Buffer | null): 
     ['Fan:', g.subject.name],
     ["O'qituvchi:", g.teacher?.fullName ?? '—'],
     ['Davr:', fmtPeriod({ from: g.from, to: g.to })],
-    ['Yaratilgan:', `${fmtDateTime(new Date().toISOString())} (Asia/Tashkent)`],
+    ['Tuzilgan:', `${fmtDateTime(new Date().toISOString())} (Asia/Tashkent)`],
   ];
   // Logo yuqori-chapda (1-3 qatorlar); ularning yorlig'i o'ngga suriladi, hujayra o'rinlari o'zgarmaydi
   const indent = placeExcelLogo(wb, ws, logo, 52);

@@ -116,7 +116,7 @@ export const parentsAdminService = {
         parent = await Parent.findOne({ phone: input.phone }).select('_id');
       }
     }
-    if (!parent) throw AppError.conflict("Ota-ona yaratilmadi, qayta urinib ko'ring");
+    if (!parent) throw AppError.conflict("Ota-ona qo'shilmadi, qayta urinib ko'ring");
 
     if (await ParentLink.exists({ parentId: parent._id, studentId: student._id })) {
       throw AppError.conflict("Bu ota-ona shu o'quvchiga allaqachon bog'langan");

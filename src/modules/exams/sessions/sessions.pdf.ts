@@ -131,7 +131,7 @@ export function renderPinSheet(input: PinSheetInput): Promise<Buffer> {
           .font(FONT_BOLD)
           .fontSize(18)
           .text(input.code, x + pad, y + 104, { lineBreak: false });
-        doc.text(c.pin ?? '(qayta yarating)', x + pad + iw / 2, y + 104, { lineBreak: false });
+        doc.text(c.pin ?? '(qayta hosil qiling)', x + pad + iw / 2, y + 104, { lineBreak: false });
       }
     });
     if (!input.list.length) doc.font(FONT).fontSize(12).text("Ishtirokchilar yo'q", MARGIN, MARGIN);

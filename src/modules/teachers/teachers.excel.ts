@@ -165,7 +165,7 @@ export interface CredentialRow {
 }
 
 const STATUS_LABEL = {
-  created: 'Yaratildi',
+  created: "Qo'shildi",
   skipped: "Mavjud — o'tkazildi",
   failed: 'Xato',
 } as const;
