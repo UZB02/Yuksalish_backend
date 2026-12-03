@@ -1,0 +1,115 @@
+import { z } from 'zod';
+import { paginationQuery } from '../../core/pagination';
+import { dateStrSchema, objectIdSchema } from '../../core/validators';
+import { DISCOUNT_KINDS, DISCOUNT_STATUSES } from '../../models/Discount';
+import { CONTRACT_STATUSES } from '../../models/Contract';
+import { PERIOD_RE } from '../../models/finance.shared';
+import { MAX_SOM, somSchema } from '../../utils/money';
+
+export const idParams = z.object({ id: objectIdSchema });
+
+const positiveSom = somSchema.min(1);
+export const periodSchema = z.string().regex(PERIOD_RE, "Davr formati YYYY-MM bo'lishi kerak");
+const text = (min: number, max: number) => z.string().trim().min(min).max(max);
+const dueDay = z.number().int().min(1).max(28);
+
+export const feePlanCreateBody = z.object({
+  academicYearId: objectIdSchema,
+  name: text(1, 100),
+  classIds: z.array(objectIdSchema).max(200).default([]),
+  gradeLevels: z.array(z.number().int().min(1).max(12)).max(12).default([]),
+  monthlyAmount: positiveSom,
+  dueDay: dueDay.nullish(),
+});
+
+export const feePlanUpdateBody = z
+  .object({
+    name: text(1, 100).optional(),
+    classIds: z.array(objectIdSchema).max(200).optional(),
+    gradeLevels: z.array(z.number().int().min(1).max(12)).max(12).optional(),
+    monthlyAmount: positiveSom.optional(),
+    dueDay: dueDay.nullable().optional(),
+    isActive: z.boolean().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+    message: 'Kamida bitta maydon kerak',
+  });
+
+export const feePlanListQuery = z.object({
+  academicYearId: objectIdSchema.optional(),
+  isActive: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  ...paginationQuery,
+});
+
+export const contractCreateBody = z.object({
+  studentId: objectIdSchema,
+  academicYearId: objectIdSchema,
+  feePlanId: objectIdSchema.nullish(),
+  monthlyAmount: positiveSom.optional(),
+  startDate: dateStrSchema,
+  endDate: dateStrSchema.nullish(),
+  payerLinkId: objectIdSchema.nullish(),
+});
+
+export const contractListQuery = z.object({
+  studentId: objectIdSchema.optional(),
+  academicYearId: objectIdSchema.optional(),
+  status: z.enum(CONTRACT_STATUSES).optional(),
+  ...paginationQuery,
+});
+
+export const terminateBody = z.object({
+  endDate: dateStrSchema.optional(),
+  reason: text(3, 300),
+});
+
+export const cancelBody = z.object({ reason: text(3, 300) });
+
+export const amendmentBody = z.object({
+  effectiveFrom: periodSchema,
+  monthlyAmount: positiveSom,
+  reason: text(3, 300),
+});
+
+export const recalcConfirmBody = z.object({
+  idempotencyKey: z
+    .string()
+    .min(8)
+    .max(100)
+    .regex(/^[A-Za-z0-9_.-]+$/, "Kalitda faqat harf, raqam va _ . - bo'lishi mumkin"),
+  expectedTotal: z.number().int().min(-MAX_SOM).max(MAX_SOM),
+});
+
+export const discountCreateBody = z.object({
+  contractId: objectIdSchema,
+  percent: z
+    .number()
+    .gt(0)
+    .max(100)
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, {
+      message: "Foizda ko'pi bilan 2 ta kasr raqam bo'lishi mumkin",
+    }),
+  periods: z
+    .array(periodSchema)
+    .min(1)
+    .max(12)
+    .refine((a) => new Set(a).size === a.length, { message: 'Oylar takrorlanmasligi kerak' }),
+  kind: z.enum(DISCOUNT_KINDS),
+  reason: text(3, 300),
+});
+
+export const discountRevokeBody = z.object({ reason: text(3, 300) });
+
+export const discountListQuery = z.object({
+  contractId: objectIdSchema.optional(),
+  studentId: objectIdSchema.optional(),
+  status: z.enum(DISCOUNT_STATUSES).optional(),
+  ...paginationQuery,
+});
+
+export const runBody = z.object({ period: periodSchema.optional() });
+
+export const ledgerQuery = z.object({ ...paginationQuery });

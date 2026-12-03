@@ -1,0 +1,296 @@
+import { Types } from 'mongoose';
+import request from 'supertest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Charge } from '../src/models/Charge';
+import { Contract } from '../src/models/Contract';
+import { ContractAmendment } from '../src/models/ContractAmendment';
+import { Discount } from '../src/models/Discount';
+import { FeePlan } from '../src/models/FeePlan';
+import { LedgerEntry } from '../src/models/LedgerEntry';
+import { ParentLink } from '../src/models/ParentLink';
+import { StudentBalance } from '../src/models/StudentBalance';
+import { financeRouter } from '../src/modules/finance/finance.routes';
+import { clock } from '../src/utils/clock';
+import { app, bearer } from './helpers';
+import {
+  assertFinanceInvariants,
+  fin,
+  financeWorld,
+  makeActiveContract,
+  superToken,
+  useFinanceDb,
+} from './helpers/finance';
+
+useFinanceDb();
+afterEach(assertFinanceInvariants);
+
+interface Layer {
+  route?: { path: string; methods: Record<string, boolean> };
+}
+const routes = (financeRouter.stack as unknown as Layer[])
+  .filter((l) => l.route)
+  .flatMap((l) => Object.keys(l.route!.methods).map((m) => `${m.toUpperCase()} ${l.route!.path}`));
+
+async function twoSchools() {
+  clock.set(() => new Date('2026-12-15T07:00:00Z'));
+  const a = await financeWorld('a');
+  const b = await financeWorld('b');
+  const root = await superToken();
+  const bc = await makeActiveContract(b.tokens.admin, b);
+  const plan = await fin(b.tokens.admin).post('/fee-plans', {
+    academicYearId: b.year.id,
+    name: 'B tarifi',
+    monthlyAmount: 700_000,
+  });
+  await fin(b.tokens.admin).post(`/contracts/${bc.id}/amendments`, {
+    effectiveFrom: '2026-12',
+    monthlyAmount: 1_200_000,
+    reason: 'B kelishuvi',
+  });
+  const disc = await fin(root, b.school.id).post('/discounts', {
+    contractId: bc.id,
+    percent: 10,
+    periods: ['2027-01'],
+    kind: 'sibling',
+    reason: 'B chegirmasi',
+  });
+  const link = await ParentLink.create({
+    parentId: new Types.ObjectId(),
+    studentId: b.students[0]!.id,
+    schoolId: b.school.id,
+    source: 'admin',
+  });
+  return {
+    a,
+    b,
+    root,
+    ids: {
+      contract: bc.id,
+      plan: plan.body.data.id as string,
+      discount: disc.body.data.id as string,
+      student: b.students[0]!.id,
+      year: b.year.id,
+      cls: b.cls.id,
+      link: link.id,
+    },
+  };
+}
+
+const snapshotB = async (schoolId: string) => ({
+  plans: await FeePlan.find({ schoolId }).lean(),
+  contracts: await Contract.find({ schoolId }).lean(),
+  discounts: await Discount.find({ schoolId }).lean(),
+  amendments: await ContractAmendment.countDocuments({ schoolId }),
+  charges: await Charge.countDocuments({ schoolId }),
+  ledger: await LedgerEntry.collection.countDocuments({ schoolId: new Types.ObjectId(schoolId) }),
+  balances: await StudentBalance.collection
+    .find({ schoolId: new Types.ObjectId(schoolId) })
+    .toArray(),
+});
+
+describe('ikki maktab izolyatsiyasi', () => {
+  it('har /finance endpoint boshqa maktab id‘lari bilan 404 (superadmin va maktab admini)', async () => {
+    const { a, b, root, ids } = await twoSchools();
+    const before = await snapshotB(b.school.id);
+    const period = { effectiveFrom: '2026-12', monthlyAmount: 5, reason: 'begona kelishuv' };
+
+    // [metod yo'l, so'rov yo'li, body, faqat superadmin?]
+    const matrix: [string, string, object, boolean][] = [
+      [
+        'POST /fee-plans',
+        '/fee-plans',
+        { academicYearId: ids.year, name: 'x', monthlyAmount: 100 },
+        false,
+      ],
+      ['PATCH /fee-plans/:id', `/fee-plans/${ids.plan}`, { name: 'buzildi' }, false],
+      [
+        'POST /contracts',
+        '/contracts',
+        {
+          studentId: ids.student,
+          academicYearId: a.year.id,
+          monthlyAmount: 1000,
+          startDate: '2026-12-01',
+        },
+        false,
+      ],
+      ['GET /contracts/:id', `/contracts/${ids.contract}`, {}, false],
+      ['POST /contracts/:id/activate', `/contracts/${ids.contract}/activate`, {}, false],
+      [
+        'POST /contracts/:id/terminate',
+        `/contracts/${ids.contract}/terminate`,
+        { reason: 'begona shartnoma' },
+        false,
+      ],
+      [
+        'POST /contracts/:id/cancel',
+        `/contracts/${ids.contract}/cancel`,
+        { reason: 'begona shartnoma' },
+        false,
+      ],
+      ['POST /contracts/:id/amendments', `/contracts/${ids.contract}/amendments`, period, false],
+      ['GET /contracts/:id/recalc', `/contracts/${ids.contract}/recalc`, {}, false],
+      [
+        'POST /contracts/:id/recalc/confirm',
+        `/contracts/${ids.contract}/recalc/confirm`,
+        { idempotencyKey: 'isolation-key-1', expectedTotal: 0 },
+        false,
+      ],
+      [
+        'POST /discounts',
+        '/discounts',
+        {
+          contractId: ids.contract,
+          percent: 10,
+          periods: ['2027-01'],
+          kind: 'sibling',
+          reason: 'begona',
+        },
+        true,
+      ],
+      [
+        'POST /discounts/:id/revoke',
+        `/discounts/${ids.discount}/revoke`,
+        { reason: 'begona' },
+        true,
+      ],
+      ['GET /students/:id/balance', `/students/${ids.student}/balance`, {}, false],
+      ['GET /students/:id/ledger', `/students/${ids.student}/ledger`, {}, false],
+    ];
+    // Ro'yxatsiz: id/begona hujjat olmaydigan endpointlar (alohida testlarda tekshiriladi)
+    const noForeignId = ['GET /fee-plans', 'GET /contracts', 'GET /discounts', 'POST /charges/run'];
+    const covered = [...matrix.map((m) => m[0]), ...noForeignId].sort();
+    // Yangi endpoint qo'shilsa shu test yiqiladi va matritsaga qo'shishni talab qiladi
+    expect(covered).toEqual([...routes].sort());
+
+    const call = (
+      token: string,
+      schoolId: string | undefined,
+      key: string,
+      path: string,
+      body: object,
+    ) => {
+      const method = key.split(' ')[0]!;
+      const api = fin(token, schoolId);
+      if (method === 'GET') return api.get(path);
+      if (method === 'PATCH') return api.patch(path, body);
+      return api.post(path, body);
+    };
+    for (const [key, path, body, superOnly] of matrix) {
+      const asRoot = await call(root, a.school.id, key, path, body);
+      expect(asRoot.status, `superadmin ${key}: ${JSON.stringify(asRoot.body)}`).toBe(404);
+      const asAdmin = await call(a.tokens.admin, undefined, key, path, body);
+      expect(asAdmin.status, `admin ${key}`).toBe(superOnly ? 403 : 404);
+    }
+    // Body'dagi sinf/to'lovchi/tarif id'lari ham begona
+    const api = fin(a.tokens.admin);
+    const contractBody = {
+      studentId: a.students[0]!.id,
+      academicYearId: a.year.id,
+      monthlyAmount: 1000,
+      startDate: '2026-12-01',
+    };
+    expect(
+      (await api.post('/contracts', { ...contractBody, academicYearId: ids.year })).status,
+    ).toBe(404);
+    expect((await api.post('/contracts', { ...contractBody, feePlanId: ids.plan })).status).toBe(
+      404,
+    );
+    expect((await api.post('/contracts', { ...contractBody, payerLinkId: ids.link })).status).toBe(
+      404,
+    );
+    expect(
+      (
+        await api.post('/fee-plans', {
+          academicYearId: a.year.id,
+          name: 'x',
+          monthlyAmount: 100,
+          classIds: [ids.cls],
+        })
+      ).status,
+    ).toBe(404);
+
+    // B ma'lumoti o'zgarmagan
+    expect(await snapshotB(b.school.id)).toEqual(before);
+  });
+
+  it('ro‘yxatlar faqat o‘z maktabini qaytaradi; begona id bilan filtr bo‘sh', async () => {
+    const { a, b, root, ids } = await twoSchools();
+    await makeActiveContract(a.tokens.admin, a);
+    const api = fin(a.tokens.admin);
+    const contracts = await api.get('/contracts');
+    expect(contracts.body.data).toHaveLength(1);
+    expect(contracts.body.data[0].studentId).toBe(a.students[0]!.id);
+    expect((await api.get(`/contracts?studentId=${ids.student}`)).body.data).toHaveLength(0);
+    expect((await api.get('/discounts')).body.data).toHaveLength(0);
+    expect((await api.get(`/discounts?contractId=${ids.contract}`)).body.data).toHaveLength(0);
+    expect((await api.get('/fee-plans')).body.data).toHaveLength(0);
+    // B admini o'zinikini ko'radi
+    expect((await fin(b.tokens.admin).get('/discounts')).body.data).toHaveLength(1);
+    expect((await fin(b.tokens.admin).get('/fee-plans')).body.data).toHaveLength(1);
+    // superadmin: X-School-Id bo'yicha
+    expect((await fin(root, b.school.id).get('/contracts')).body.data).toHaveLength(1);
+    expect((await fin(root, a.school.id).get('/contracts')).body.data).toHaveLength(1);
+  });
+
+  it('maktab admini X-School-Id sarlavhasini e‘tiborsiz qoldiradi', async () => {
+    const { a, b, ids } = await twoSchools();
+    const res = await request(app)
+      .get(`/api/v1/finance/contracts/${ids.contract}`)
+      .set(bearer(a.tokens.admin))
+      .set('X-School-Id', b.school.id);
+    expect(res.status).toBe(404);
+    const list = await request(app)
+      .get('/api/v1/finance/contracts')
+      .set(bearer(a.tokens.admin))
+      .set('X-School-Id', b.school.id);
+    expect(list.body.data).toHaveLength(0);
+  });
+
+  it('body‘dagi schoolId e‘tiborsiz: yozuv har doim tenant maktabiga', async () => {
+    const { a, b, ids } = await twoSchools();
+    const api = fin(a.tokens.admin);
+    const plan = await api.post('/fee-plans', {
+      academicYearId: a.year.id,
+      name: 'A tarifi',
+      monthlyAmount: 500_000,
+      schoolId: b.school.id,
+    });
+    expect(plan.status).toBe(201);
+    expect((await FeePlan.findById(plan.body.data.id))?.schoolId.toString()).toBe(a.school.id);
+    const c = await api.post('/contracts', {
+      studentId: a.students[0]!.id,
+      academicYearId: a.year.id,
+      monthlyAmount: 1000,
+      startDate: '2026-12-01',
+      schoolId: b.school.id,
+    });
+    expect(c.status).toBe(201);
+    expect((await Contract.findById(c.body.data.id))?.schoolId.toString()).toBe(a.school.id);
+    // PATCH da ham: schoolId yozilmaydi
+    await api.patch(`/fee-plans/${plan.body.data.id}`, { name: 'Yangi', schoolId: b.school.id });
+    expect((await FeePlan.findById(plan.body.data.id))?.schoolId.toString()).toBe(a.school.id);
+    void ids;
+  });
+
+  it('POST /charges/run faqat o‘z maktabini hisoblaydi', async () => {
+    clock.set(() => new Date('2026-12-15T07:00:00Z'));
+    const a = await financeWorld('a');
+    const b = await financeWorld('b');
+    for (const w of [a, b])
+      await Contract.create({
+        schoolId: w.school.id,
+        studentId: w.students[0]!.id,
+        academicYearId: w.year.id,
+        number: '2026-0001',
+        monthlyAmount: 1_000_000,
+        startDate: '2026-09-01',
+        startPeriod: '2026-09',
+        status: 'active',
+      });
+    const res = await fin(a.tokens.admin).post('/charges/run', {});
+    expect(res.body.data.charged).toBe(4);
+    expect(await Charge.countDocuments({ schoolId: b.school.id })).toBe(0);
+    expect(await Charge.countDocuments({ schoolId: a.school.id })).toBe(4);
+  });
+});

@@ -11,6 +11,8 @@ import { runExamCandidatePurge } from '../modules/exams/sessions/candidates.serv
 import { runTimetablePurge } from '../modules/timetable/timetable.purge';
 import { startParentNotifyWorker } from '../modules/parent-notify/parent-notify.worker';
 import { runParentDigests } from '../modules/parent-notify/parent-notify.digest';
+import { runCharges } from '../modules/finance/charges.service';
+import { runFinanceReconcile } from '../modules/finance/finance.reconcile';
 
 /** Rejalashtirilgan vazifalar (JOBS_ENABLED=false bilan o'chiriladi) */
 export function startJobs(): void {
@@ -27,6 +29,26 @@ export function startJobs(): void {
       recalculateAll()
         .then(() => logger.info('Kechki reyting hisobi tugadi'))
         .catch((err) => logger.error({ err }, 'Kechki reyting hisobi xatosi'));
+    },
+    { timezone: 'Asia/Tashkent' },
+  );
+  // Har kuni 04:00: moliya qoldiq keshini jurnal bilan solishtirish (farq bo'lsa tuzatadi va audit yozadi)
+  cron.schedule(
+    '0 4 * * *',
+    () => {
+      runFinanceReconcile()
+        .then((r) => logger.info(r, 'Moliya sverkasi tugadi'))
+        .catch((err) => logger.error({ err }, 'Moliya sverkasi xatosi'));
+    },
+    { timezone: 'Asia/Tashkent' },
+  );
+  // Har kuni 06:00: moliya yoqilgan maktablar shartnomalari uchun joriy oygacha hisoblash (catch-up, idempotent)
+  cron.schedule(
+    '0 6 * * *',
+    () => {
+      runCharges()
+        .then((r) => logger.info(r, 'Moliya oylik hisobi tugadi'))
+        .catch((err) => logger.error({ err }, 'Moliya oylik hisobi xatosi'));
     },
     { timezone: 'Asia/Tashkent' },
   );
@@ -73,6 +95,6 @@ export function startJobs(): void {
     { timezone: 'Asia/Tashkent' },
   );
   logger.info(
-    'Vazifalar ishga tushdi: reyting 02:00, jadval tozalash 03:00, Telegram ertalabki jadval va hisobotlar har daqiqa (Asia/Tashkent)',
+    'Vazifalar ishga tushdi: reyting 02:00, jadval tozalash 03:00, moliya sverkasi 04:00 va hisobi 06:00, Telegram ertalabki jadval va hisobotlar har daqiqa (Asia/Tashkent)',
   );
 }

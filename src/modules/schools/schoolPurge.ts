@@ -6,6 +6,14 @@ import { AuditLog } from '../../models/AuditLog';
 import { BehaviorType } from '../../models/BehaviorType';
 import { BrandingAsset } from '../../models/BrandingAsset';
 import { ClassModel } from '../../models/Class';
+import { Charge } from '../../models/Charge';
+import { Contract } from '../../models/Contract';
+import { ContractAmendment } from '../../models/ContractAmendment';
+import { Discount } from '../../models/Discount';
+import { FeePlan } from '../../models/FeePlan';
+import { FinanceCounter } from '../../models/FinanceCounter';
+import { LedgerEntry } from '../../models/LedgerEntry';
+import { StudentBalance } from '../../models/StudentBalance';
 import { ClassSubject } from '../../models/ClassSubject';
 import { ExamAsset } from '../../models/ExamAsset';
 import { ExamFile } from '../../models/ExamFile';
@@ -72,6 +80,11 @@ export interface PurgeStep {
   filter: (ctx: PurgeCtx) => Record<string, unknown>;
   /** O'chirishdan OLDIN bajariladi (masalan diskdagi baytlarni o'chirish); filtr xavfsizligi tekshirilgan */
   beforeDelete?: (filter: Record<string, unknown>) => Promise<void>;
+  /**
+   * O'zgarmas model (moliya jurnali va h.k.): mongoose hook'lari deleteMany ni rad etadi, shuning uchun
+   * o'chirish FAQAT shu yerda, native `collection.deleteMany` orqali bajariladi (filtr xavfsizligi baribir tekshirilgan)
+   */
+  native?: boolean;
 }
 
 const bySchool = (
@@ -85,6 +98,12 @@ const bySchool = (
   model,
   scope: 'school',
   filter: (c) => ({ ...extra, schoolId: c.schoolId }),
+});
+
+/** O'zgarmas model: maktab bo'yicha native o'chirish */
+const bySchoolNative = (key: string, label: string, model: AnyModel): PurgeStep => ({
+  ...bySchool(key, label, model),
+  native: true,
 });
 
 const byUsers = (key: string, label: string, model: AnyModel): PurgeStep => ({
@@ -134,6 +153,15 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchool('parentLinks', "Ota-ona <-> o'quvchi bog'lanishlari", ParentLink),
   bySchool('parentNotifyJobs', 'Ota-ona davomat xabari ishlari', ParentNotifyJob),
   bySchool('parentGradeJobs', 'Ota-ona baho xabari ishlari', ParentGradeJob),
+  // Moliya (farzand yozuvlar -> ota yozuvlar). O'zgarmas modellar (jurnal, hisoblash, kelishuv) native o'chiriladi
+  bySchoolNative('financeCharges', 'Moliya: oylik hisoblashlar', Charge),
+  bySchoolNative('financeLedger', 'Moliya: jurnal yozuvlari', LedgerEntry),
+  bySchool('financeBalances', "Moliya: o'quvchi qoldiqlari (kesh)", StudentBalance),
+  bySchool('financeDiscounts', 'Moliya: chegirmalar', Discount),
+  bySchoolNative('financeAmendments', "Moliya: shartnoma qo'shimcha kelishuvlari", ContractAmendment),
+  bySchool('financeContracts', 'Moliya: shartnomalar', Contract),
+  bySchool('financeFeePlans', 'Moliya: tariflar', FeePlan),
+  bySchool('financeCounters', 'Moliya: raqam hisoblagichlari', FinanceCounter),
   // Fayllar va import
   bySchool('photos', "Rasmlar (o'quvchi/o'qituvchi)", Photo),
   bySchool('importSessions', 'Import sessiyalari', ImportSession),
@@ -231,6 +259,10 @@ export async function purgeStep(step: PurgeStep, ctx: PurgeCtx): Promise<number>
   const f = safeFilter(step, ctx);
   if (!f) return 0;
   if (step.beforeDelete) await step.beforeDelete(f);
+  if (step.native) {
+    const r = await step.model.collection.deleteMany(f);
+    return r.deletedCount ?? 0;
+  }
   const res = await step.model.deleteMany(f);
   return res.deletedCount ?? 0;
 }

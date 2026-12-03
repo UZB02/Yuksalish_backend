@@ -3,6 +3,7 @@ import type { Ctx } from '../../core/context';
 import { AppError, type ErrorDetail } from '../../core/errors';
 import { AcademicYear, type AcademicYearDoc } from '../../models/AcademicYear';
 import { ClassModel } from '../../models/Class';
+import { Contract } from '../../models/Contract';
 import { fmtDate } from '../../utils/dates';
 import { isDuplicateKeyError, isId } from '../../utils/helpers';
 import { auditService } from '../audit/audit.service';
@@ -204,6 +205,9 @@ export const academicYearsService = {
     const year = await findOrFail(schoolId, id);
     if (await ClassModel.exists({ schoolId, academicYearId: year._id })) {
       throw AppError.conflict("O'quv yilida sinflar mavjud, o'chirib bo'lmaydi");
+    }
+    if (await Contract.exists({ schoolId, academicYearId: year._id })) {
+      throw AppError.conflict("O'quv yilida moliya shartnomalari mavjud, o'chirib bo'lmaydi");
     }
     const before = snapshot(year);
     await year.deleteOne();

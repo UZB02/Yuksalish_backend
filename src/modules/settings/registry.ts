@@ -9,6 +9,13 @@ import {
 } from './attendance.settings';
 import { EXAMS_DEFAULTS, EXAMS_KEY, examsValuesSchema, guardExamsWrite } from './exams.settings';
 import {
+  FINANCE_DEFAULTS,
+  FINANCE_KEY,
+  financeValuesSchema,
+  normalizeFinance,
+  validateFinance,
+} from './finance.settings';
+import {
   PARENTS_DEFAULTS,
   PARENTS_KEY,
   normalizeParents,
@@ -141,6 +148,14 @@ export const SETTING_DEFS: Record<string, SettingDef> = {
     valuesSchema: parentsValuesSchema,
     normalize: normalizeParents,
     validateMerged: () => undefined,
+  },
+  // Moliya: faqat superadmin yozadi (writeRoles standarti); maktab admini o'qiydi. Reytingga ta'sir qilmaydi
+  [FINANCE_KEY]: {
+    key: FINANCE_KEY,
+    defaults: FINANCE_DEFAULTS as unknown as Obj,
+    valuesSchema: financeValuesSchema,
+    normalize: normalizeFinance,
+    validateMerged: validateFinance,
   },
   // Imtihon: yozish — superadmin (hammasi) yoki exams.manage li maktab admini (enabled dan tashqari).
   // Reytingni qayta hisoblashga ta'sir qilmaydi (ratings.events faqat scoring/rating/attendance).

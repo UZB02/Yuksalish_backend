@@ -166,6 +166,20 @@ const SEEDERS: Record<string, Seeder> = {
     text: 'x',
     status: 'pending',
   }),
+  // Moliya (F1): unique kalitlar oid()/tag bilan to'qnashmaydi
+  financeCharges: ({ sid, tag }) => ({ schoolId: sid, contractId: oid(), period: `p-${tag}` }),
+  financeLedger: ({ sid, tag }) => ({ schoolId: sid, idempotencyKey: `ik-${tag}`, amount: 1 }),
+  financeBalances: ({ sid }) => ({ schoolId: sid, studentId: oid() }),
+  financeDiscounts: ({ sid }) => ({ schoolId: sid, studentId: oid() }),
+  financeAmendments: ({ sid, tag }) => ({ schoolId: sid, contractId: oid(), number: `n-${tag}` }),
+  financeContracts: ({ sid, tag }) => ({
+    schoolId: sid,
+    studentId: oid(),
+    academicYearId: oid(),
+    number: `c-${tag}`,
+  }),
+  financeFeePlans: ({ sid, tag }) => ({ schoolId: sid, name: `fp-${tag}` }),
+  financeCounters: ({ sid, tag }) => ({ schoolId: sid, kind: 'contract', key: `k-${tag}` }),
   // 'users' qadami uchun hujjat foydalanuvchilar sifatida alohida yaratiladi (seedUsers)
   users: () => ({}),
 };

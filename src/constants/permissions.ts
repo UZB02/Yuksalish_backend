@@ -154,6 +154,36 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
     label: "Ota-onalar hisobi va farzandlarga bog'lashni boshqarish",
     roles: ['school_admin'],
   },
+  {
+    key: 'finance.view',
+    group: 'Moliya',
+    label: "Moliya: qoldiq va tarixni ko'rish",
+    roles: ['school_admin'],
+  },
+  {
+    key: 'finance.cash',
+    group: 'Moliya',
+    label: "Moliya: to'lov qabul qilish (kassa)",
+    roles: ['school_admin'],
+  },
+  {
+    key: 'finance.manage',
+    group: 'Moliya',
+    label: 'Moliya: tarif, shartnoma va hisoblashni boshqarish',
+    roles: ['school_admin'],
+  },
+  {
+    key: 'finance.approve',
+    group: 'Moliya',
+    label: "Moliya: tasdiqlash (qayta hisob, adjustment, o'tgan oy shartnomasi)",
+    roles: ['school_admin'],
+  },
+  {
+    key: 'finance.reports',
+    group: 'Moliya',
+    label: 'Moliya: hisobotlar',
+    roles: ['school_admin'],
+  },
 ];
 
 export const ALL_PERMISSION_KEYS = PERMISSION_CATALOG.map((p) => p.key);
