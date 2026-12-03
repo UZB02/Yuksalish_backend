@@ -172,7 +172,7 @@ openssl rand -hex 48    # JWT_ACCESS_SECRET uchun
 nano .env
 ```
 
-`.env` dagi `COMPOSE_FILE=docker-compose.prod.yml` qatori qolsin: shunda `docker compose ...` o'zi production faylni ishlatadi.
+`.env` dagi `COMPOSE_FILE=docker-compose.prod.yml` qatori qolsin: shunda `docker compose ...` o'zi production faylni ishlatadi (replica set ga o'tgach — 9a, 7-qadam — ikkala fayl).
 
 To'ldirish shart bo'lganlar: `PUBLIC_DOMAIN`, `ADMIN_DOMAIN`, `ACME_EMAIL`, uchala parol/kalit va `SEED_SUPERADMIN_*`.
 
@@ -298,9 +298,14 @@ cd /opt/yuksalish/Yuksalish_backend
    ```bash
    docker compose -f docker-compose.prod.yml -f docker-compose.replset.yml up -d --build
    ```
-   `deploy/update.sh` buni o'zi biladi: `deploy/secrets/mongo-keyfile` mavjud bo'lsa ikkala faylni ishlatadi (ekranda "Mongo replica set rejimi" chiqadi). Serverdagi `.env` da `COMPOSE_FILE=docker-compose.prod.yml:docker-compose.replset.yml` qiling, aks holda oddiy `docker compose up -d` mongo ni standalone qilib qayta turg'izadi. `backup.sh` o'zgartirishsiz ishlaydi (`exec` ishlayotgan konteynerga ulanadi).
+   `deploy/update.sh` buni o'zi biladi: `deploy/secrets/mongo-keyfile` mavjud bo'lsa ikkala faylni ishlatadi (ekranda "Mongo replica set rejimi" chiqadi). Serverdagi `.env` da `COMPOSE_FILE` ni ikkala faylga **almashtiring** (qator odatda allaqachon bor — `>>` bilan qo'shmang, aks holda eski qiymat qoladi), aks holda oddiy `docker compose up -d` mongo ni standalone qilib qayta turg'izadi:
+   ```bash
+   grep -q '^COMPOSE_FILE=' .env && sed -i 's/^COMPOSE_FILE=.*/COMPOSE_FILE=docker-compose.prod.yml:docker-compose.replset.yml/' .env || echo 'COMPOSE_FILE=docker-compose.prod.yml:docker-compose.replset.yml' >> .env
+   grep COMPOSE_FILE .env && docker compose ps   # -f siz ham uchala konteyner ko'rinishi kerak
+   ```
+   `backup.sh` o'zgartirishsiz ishlaydi (`exec` ishlayotgan konteynerga ulanadi).
    1-qadamdagi kolleksiyalar sonini qayta tekshiring: hammasi bir xil bo'lishi kerak.
-8. **ORQAGA QAYTISH**: `docker compose -f docker-compose.prod.yml up -d mongo api web`: override siz mongo standalone qayta turadi, ma'lumot saqlanadi (replica set konfiguratsiyasi `local` bazada qoladi, zararsiz); api URI da `replicaSet` yo'q. Ma'lumot buzilgan bo'lsa: 8-bo'limdagi "Zaxiradan tiklash" bilan 1-qadamdagi zaxirani tiklang.
+8. **ORQAGA QAYTISH**: `docker compose -f docker-compose.prod.yml up -d mongo api web`: override siz mongo standalone qayta turadi, ma'lumot saqlanadi (replica set konfiguratsiyasi `local` bazada qoladi, zararsiz); api URI da `replicaSet` yo'q. `.env` dagi `COMPOSE_FILE` ni ham `docker-compose.prod.yml` ga qaytaring va kalit faylni `mongo-keyfile.pending` ga qayta nomlang (aks holda `update.sh` yana replica set rejimiga o'tadi). Ma'lumot buzilgan bo'lsa: 8-bo'limdagi "Zaxiradan tiklash" bilan 1-qadamdagi zaxirani tiklang.
 
 ## 9. Yangilash (yangi versiya chiqarganda)
 
