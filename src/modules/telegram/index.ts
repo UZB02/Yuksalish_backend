@@ -1,5 +1,6 @@
 import { env } from '../../config/env';
 import { logger } from '../../core/logger';
+import { backupTelegramManager } from './telegram.backup-manager';
 import { telegramManager } from './telegram.manager';
 import { startOutboxWorker, stopOutboxWorker } from './telegram.outbox';
 import { parentTelegramManager } from './telegram.parent-manager';
@@ -15,6 +16,11 @@ export function startTelegram(): void {
       logger.warn({ lastError: telegramManager.lastError }, 'Telegram bot xato holatida');
     }
   });
+  void backupTelegramManager.reload().then(() => {
+    if (backupTelegramManager.status === 'error') {
+      logger.warn({ lastError: backupTelegramManager.lastError }, 'Zaxira Telegram boti xato holatida');
+    }
+  });
   void parentTelegramManager.reload().then(() => {
     if (parentTelegramManager.status === 'error') {
       logger.warn(
@@ -28,5 +34,9 @@ export function startTelegram(): void {
 export async function stopTelegram(): Promise<void> {
   stopOutboxWorker();
   stopParentOutboxWorker();
-  await Promise.all([telegramManager.stop(), parentTelegramManager.stop()]);
+  await Promise.all([
+    telegramManager.stop(),
+    parentTelegramManager.stop(),
+    backupTelegramManager.stop(),
+  ]);
 }

@@ -66,8 +66,14 @@ services:
       SEED_SUPERADMIN_USERNAME: ${SEED_SUPERADMIN_USERNAME:-}
       SEED_SUPERADMIN_PASSWORD: ${SEED_SUPERADMIN_PASSWORD:-}
       SEED_SUPERADMIN_FULLNAME: ${SEED_SUPERADMIN_FULLNAME:-Super Admin}
+      # Zaxira boti: host'dagi deploy/backup.sh nusxalari (faqat o'qish). Shifrlab Telegram'ga yuboradi
+      BACKUP_DIR_RO: /data/backups
+    # backup.sh papka va fayllarni shu guruhga beradi (750/640): api faqat o'qiy oladi
+    group_add:
+      - '${BACKUP_GID:-1000}'
     volumes:
       - exam-files:/data/exam-files
+      - ${BACKUP_DIR:-/var/backups/yuksalish}:/data/backups:ro,Z
     healthcheck:
       # image da wget/curl yo'q (bookworm-slim) — node bilan tekshiramiz
       test:

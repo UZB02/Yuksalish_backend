@@ -15,6 +15,10 @@ import { TimetableVersion } from '../../src/models/TimetableVersion';
 import { LessonOverride } from '../../src/models/LessonOverride';
 import { Setting } from '../../src/models/Setting';
 import { PasswordResetCode } from '../../src/models/PasswordResetCode';
+import { BackupDelivery } from '../../src/models/BackupDelivery';
+import { BackupLinkToken } from '../../src/models/BackupLinkToken';
+import { BackupRecipient } from '../../src/models/BackupRecipient';
+import { BackupSettings } from '../../src/models/BackupSettings';
 import { TelegramBotConfig } from '../../src/models/TelegramBotConfig';
 import { TelegramLinkToken } from '../../src/models/TelegramLinkToken';
 import { TelegramOutbox } from '../../src/models/TelegramOutbox';
@@ -82,6 +86,10 @@ const ALL_MODELS: { init(): Promise<unknown>; deleteMany(f: object): PromiseLike
   LessonOverride,
   BrandingAsset,
   TelegramBotConfig,
+  BackupSettings,
+  BackupRecipient,
+  BackupLinkToken,
+  BackupDelivery,
   TelegramLinkToken,
   TelegramOutbox,
   PasswordResetCode,

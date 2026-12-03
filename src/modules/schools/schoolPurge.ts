@@ -214,6 +214,10 @@ export const SWEEP_KEYS = [
 export const PURGE_EXEMPT: Record<string, string> = {
   School: "O'chirish ketma-ketligining eng OXIRGI qadami (schools.delete.ts)",
   TelegramBotConfig: "Platforma darajasida yagona hujjat (maktabga bog'lanmagan)",
+  BackupSettings: "Zaxira botining platforma sozlamasi (maktabga bog'lanmagan)",
+  BackupRecipient: "Zaxira boti oluvchilari: faqat superadminlar (maktabga bog'lanmagan, purge superadminni o'chirmaydi)",
+  BackupLinkToken: "Zaxira botiga ulash kodlari: faqat superadminlar; TTL bilan o'zi o'chadi",
+  BackupDelivery: "Zaxira yuborish tarixi (platforma darajasida); TTL 180 kun",
   Parent:
     "Global ota-ona hisobi (maktabga bog'lanmagan): boshqa maktablardagi farzandlarga ham bog'langan bo'lishi mumkin. Maktabga tegishli ParentLink/ParentInvite o'chiriladi",
   ParentRefreshToken:

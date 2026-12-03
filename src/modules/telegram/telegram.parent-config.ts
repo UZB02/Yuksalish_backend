@@ -2,6 +2,7 @@ import type { Ctx } from '../../core/context';
 import { TelegramBotConfig } from '../../models/TelegramBotConfig';
 import { auditService } from '../audit/audit.service';
 import { encryptToken } from './telegram.crypto';
+import { resolveBackupToken } from './telegram.backup-manager';
 import { TOKEN_REENTER_MESSAGE, resolveToken } from './telegram.manager';
 import { parentTelegramManager, resolveParentToken } from './telegram.parent-manager';
 import { badToken, botIdOf, verifyToken, type ConfigDto } from './telegram.service';
@@ -43,6 +44,10 @@ export const telegramParentConfigService = {
       const staff = await resolveToken();
       if (staff.token && botIdOf(staff.token) === botIdOf(body.token)) {
         throw badToken('Bu token xodimlar botiga kiritilgan. Ota-onalar uchun alohida bot kerak');
+      }
+      const backup = await resolveBackupToken();
+      if (backup.token && botIdOf(backup.token) === botIdOf(body.token)) {
+        throw badToken('Bu token zaxira botiga kiritilgan. Ota-onalar uchun alohida bot kerak');
       }
       Object.assign(set, {
         tokenEnc: encryptToken(body.token),

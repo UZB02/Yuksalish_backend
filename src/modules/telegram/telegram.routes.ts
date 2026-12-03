@@ -7,6 +7,7 @@ import { authenticate } from '../../middlewares/authenticate';
 import { authorize } from '../../middlewares/authorize';
 import { telegramLinkLimiter } from '../../middlewares/rateLimiters';
 import { validate } from '../../middlewares/validate';
+import { telegramBackupRouter } from './telegram.backup-routes';
 import { telegramParentConfigService } from './telegram.parent-config';
 import { telegramService } from './telegram.service';
 
@@ -62,6 +63,9 @@ telegramRouter.delete(
   authorize('superadmin'),
   asyncHandler(async (req, res) => ok(res, await telegramParentConfigService.remove(getCtx(req)))),
 );
+
+// ---- Zaxira boti (uchinchi bot; faqat superadmin) ----
+telegramRouter.use('/backup', telegramBackupRouter);
 
 // ---- Joriy foydalanuvchi ----
 telegramRouter.get(

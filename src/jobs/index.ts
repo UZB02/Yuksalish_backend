@@ -6,6 +6,7 @@ import { runDailyReports, runWeeklyReports } from '../modules/telegram/telegram.
 import { runRatingResults } from '../modules/ratings/rating.results';
 import { recalculateAll } from '../modules/ratings/ratings.service';
 import { runExamSweeper } from '../modules/exam-client/exam-client.sweeper';
+import { runBackupTickSafe } from '../modules/telegram/telegram.backup-job';
 import { runBlockReminders, runExamReminders } from '../modules/telegram/telegram.exams';
 import { runExamCandidatePurge } from '../modules/exams/sessions/candidates.service';
 import { runTimetablePurge } from '../modules/timetable/timetable.purge';
@@ -102,6 +103,14 @@ export function startJobs(): void {
     () => {
       runDailyReports().catch((err) => logger.error({ err }, 'Kunlik hisobot xatosi'));
       runWeeklyReports().catch((err) => logger.error({ err }, 'Haftalik hisobot xatosi'));
+    },
+    { timezone: 'Asia/Tashkent' },
+  );
+  // Har daqiqa: zaxira nusxasini shifrlab superadminlarga yuborish (sendTime kelganda) va ogohlantirishlar
+  cron.schedule(
+    '* * * * *',
+    () => {
+      void runBackupTickSafe();
     },
     { timezone: 'Asia/Tashkent' },
   );

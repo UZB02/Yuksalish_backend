@@ -25,11 +25,16 @@ MONGO_ROOT_PASSWORD="$(env_get MONGO_ROOT_PASSWORD)"
 
 DIR="${BACKUP_DIR:-$(env_get BACKUP_DIR)}"; DIR="${DIR:-/var/backups/yuksalish}"
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-$(env_get BACKUP_KEEP_DAYS)}"; KEEP_DAYS="${KEEP_DAYS:-14}"
+# api konteyneri (zaxira boti) papkani faqat o'qish uchun ko'radi: guruh shu GID (image dagi `node` = 1000)
+BACKUP_GID="${BACKUP_GID:-$(env_get BACKUP_GID)}"; BACKUP_GID="${BACKUP_GID:-1000}"
 STAMP="$(date +%F_%H%M)"
 TARGET="$DIR/yuksalish_${STAMP}.archive.gz"
 
 mkdir -p "$DIR"
-chmod 700 "$DIR"
+# 750 + guruh: egasi yozadi, api (guruh a'zosi) faqat o'qiydi, boshqalar ko'rmaydi
+chmod 750 "$DIR"
+chgrp "$BACKUP_GID" "$DIR" 2>/dev/null || echo "OGOHLANTIRISH: $DIR guruhini $BACKUP_GID ga o'zgartirib bo'lmadi (zaxira boti o'qiy olmasligi mumkin)" >&2
+umask 027
 
 # Avval vaqtinchalik faylga yoziladi: dump yarim qolsa, buzuq fayl zaxira bo'lib qolmasin
 if ! docker compose -f docker-compose.prod.yml exec -T mongo mongodump \
@@ -41,6 +46,8 @@ if ! docker compose -f docker-compose.prod.yml exec -T mongo mongodump \
   exit 1
 fi
 
+chgrp "$BACKUP_GID" "$TARGET.tmp" 2>/dev/null || true
+chmod 640 "$TARGET.tmp"
 mv "$TARGET.tmp" "$TARGET"
 find "$DIR" -name 'yuksalish_*.archive.gz' -mtime "+$KEEP_DAYS" -delete
 echo "Zaxira tayyor: $TARGET ($(du -h "$TARGET" | cut -f1))"

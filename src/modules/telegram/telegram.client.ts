@@ -1,4 +1,5 @@
-import { Bot, GrammyError, HttpError, InlineKeyboard, Keyboard } from 'grammy';
+import { createReadStream } from 'fs';
+import { Bot, GrammyError, HttpError, InlineKeyboard, InputFile, Keyboard } from 'grammy';
 import { env } from '../../config/env';
 import { logger } from '../../core/logger';
 
@@ -54,6 +55,15 @@ export interface CallbackResult {
   edit?: BotReply;
 }
 
+/** Fayl yuborish: diskdagi fayl (ixtiyoriy bayt oralig'i, ikkala chegara ham kiritiladi). Oqim qayta urinishda qayta ochiladi */
+export interface SendDocumentSource {
+  /** Telegramda ko'rinadigan fayl nomi */
+  filename: string;
+  path: string;
+  start?: number;
+  end?: number;
+}
+
 export interface SendOptions {
   parseMode?: 'HTML' | 'MarkdownV2' | null;
 }
@@ -89,6 +99,8 @@ export type CommandScope = { type: 'chat'; chat_id: number };
 export interface TelegramClient {
   getMe(): Promise<BotInfo>;
   sendMessage(chatId: number, text: string, opts?: SendOptions): Promise<void>;
+  /** Fayl yuboradi (faqat zaxira boti ishlatadi). Ixtiyoriy: boshqa botlar chaqirmaydi */
+  sendDocument?(chatId: number, doc: SendDocumentSource, caption?: string): Promise<void>;
   /** Long polling ni boshlaydi; getMe tayyor bo'lgach qaytadi. Keyingi halokatli xato onFatal ga */
   start(
     onMessage: (m: IncomingMessage) => Promise<string | BotReply | null>,
@@ -159,6 +171,18 @@ export const grammyClientFactory: ClientFactory = (token) => {
           ...(opts?.parseMode ? { parse_mode: opts.parseMode } : {}),
           link_preview_options: { is_disabled: true },
         });
+      } catch (err) {
+        throw toApiError(err, token);
+      }
+    },
+    async sendDocument(chatId, doc, caption) {
+      try {
+        const range = doc.start !== undefined && doc.end !== undefined ? { start: doc.start, end: doc.end } : {};
+        await bot.api.sendDocument(
+          chatId,
+          new InputFile(() => createReadStream(doc.path, range), doc.filename),
+          caption ? { caption } : undefined,
+        );
       } catch (err) {
         throw toApiError(err, token);
       }

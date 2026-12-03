@@ -7,6 +7,7 @@ import { TelegramApiError, type TelegramClient } from './telegram.client';
 import { encryptToken } from './telegram.crypto';
 import { issueLinkToken, unlinkUser } from './telegram.link.service';
 import { resolveToken, telegramManager, TOKEN_REENTER_MESSAGE } from './telegram.manager';
+import { resolveBackupToken } from './telegram.backup-manager';
 import { resolveParentToken } from './telegram.parent-manager';
 import { enqueueMany } from './telegram.outbox';
 
@@ -90,6 +91,10 @@ export const telegramService = {
       const parents = await resolveParentToken();
       if (parents.token && botIdOf(parents.token) === botIdOf(body.token)) {
         throw badToken('Bu token ota-onalar botiga kiritilgan. Boshqa bot tokenini kiriting');
+      }
+      const backup = await resolveBackupToken();
+      if (backup.token && botIdOf(backup.token) === botIdOf(body.token)) {
+        throw badToken('Bu token zaxira botiga kiritilgan. Boshqa bot tokenini kiriting');
       }
       Object.assign(set, {
         tokenEnc: encryptToken(body.token),

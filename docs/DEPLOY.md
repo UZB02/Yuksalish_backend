@@ -231,7 +231,7 @@ sed -i 's/\r$//' /opt/yuksalish/Yuksalish_backend/deploy/*.sh      # Windows qat
 
 Skript Mongo parolini `Yuksalish_backend/.env` dan o'zi o'qiydi. Nusxalar `/var/backups/yuksalish/` ga yoziladi va 14 kundan keyin o'chiriladi (`.env` da `BACKUP_DIR`, `BACKUP_KEEP_DAYS`). Agar `/var/backups` ga yozish huquqi bo'lmasa: `sudo mkdir -p /var/backups/yuksalish && sudo chown yuksalish /var/backups/yuksalish`.
 
-> Bitta VPS dagi zaxira VPS yo'qolsa ham yo'qoladi. Nusxalarni vaqti-vaqti bilan boshqa joyga (o'z kompyuteringiz yoki boshqa server) ko'chiring, masalan: `scp yuksalish@VPS_IP:/var/backups/yuksalish/*.gz D:\Zaxira\`.
+> Bitta VPS dagi zaxira VPS yo'qolsa ham yo'qoladi. Asosiy tashqi nusxa — 8a-bo'limdagi Telegram zaxira boti. Qo'shimcha ravishda nusxalarni vaqti-vaqti bilan boshqa joyga (o'z kompyuteringiz yoki boshqa server) ko'chiring, masalan: `scp yuksalish@VPS_IP:/var/backups/yuksalish/*.gz D:\Zaxira\`.
 
 **Zaxiradan tiklash** (TZ talab qilganidek, kamida bir marta sinab ko'ring):
 
@@ -242,6 +242,82 @@ docker compose exec -T mongo sh -c \
   < /var/backups/yuksalish/yuksalish_YYYY-MM-DD_HHMM.archive.gz
 docker compose restart api
 ```
+
+## 8a. Tashqi zaxira: Telegram zaxira boti
+
+`backup.sh` yaratgan eng yangi nusxani api har kuni sozlamadagi vaqtda (standart 03:30) **`age` bilan shifrlab**, botga ulangan superadminlarga Telegram orqali yuboradi. Shifr ochiq kalit bilan qilinadi. **Yopiq kalit serverda bo'lmaydi** — u faqat egada turadi. Imtihon fayllari (`exam-files`) zaxiraga kirmaydi: ular vaqtinchalik, kalit va natijalar esa bazada.
+
+### Bir martalik o'rnatish
+
+**1. Kalit juftligi (o'z kompyuteringizda, serverda EMAS).**
+- Windows: `winget install --id FiloSottile.age`, keyin yangi PowerShell oynasida:
+  ```powershell
+  age-keygen -o D:\Zaxira\yuksalish-zaxira-kalit.txt
+  ```
+- Linux: `sudo dnf -y install epel-release && sudo dnf -y install age` (yoki https://github.com/FiloSottile/age/releases), keyin `age-keygen -o ~/yuksalish-zaxira-kalit.txt`.
+
+Buyruq `Public key: age1...` qatorini chiqaradi — bu **ochiq kalit**. age 1.3+ da standart kalit post-kvant gibrid (`age1pq1...`, ~2000 belgi) bo'ladi — uni **to'liq** nusxalang (ikkala tur ham qabul qilinadi; qisqa klassik kalit kerak bo'lsa `age-keygen -pq=false`). Kalit faylidan qayta olish: `age-keygen -y kalit.txt`. Faylning o'zi **yopiq kalit**. Uni **kamida 2 joyda** saqlang (masalan, shifrlangan fleshka va parol menejeri). Yopiq kalit yo'qolsa, birorta nusxani ochib bo'lmaydi. Uni Telegram'ga, serverga yoki gitga qo'ymang.
+
+**2. Server.** Papka guruhi api (`node`, GID 1000) o'qiy oladigan qilib sozlanadi (`backup.sh` buni o'zi qiladi):
+```bash
+cd /opt/yuksalish/Yuksalish_backend
+git pull
+sed -i 's/\r$//' deploy/*.sh
+./deploy/backup.sh                                  # yangi nusxa: papka 750, fayl 640, guruh 1000
+ls -ln /var/backups/yuksalish | tail -3             # guruh ustunida 1000 bo'lishi kerak
+./deploy/update.sh                                  # api endi /data/backups ni faqat o'qish uchun ko'radi
+docker compose exec api ls -l /data/backups | tail -3   # api fayllarni ko'ryapti
+docker compose exec api sh -c 'touch /data/backups/x' ; echo "kutilgan: Read-only file system"
+```
+Agar `chgrp` "Operation not permitted" bersa: `sudo chgrp -R 1000 /var/backups/yuksalish`. Boshqa GID kerak bo'lsa, `.env` ga `BACKUP_GID=...` yozing.
+
+**3. Bot.** @BotFather da **yangi** bot yarating (xodim va ota-ona botlaridan alohida). Admin panel → Sozlamalar → **Zaxira boti** bo'limida:
+1. tokenni kiriting;
+2. ochiq kalitni (`age1...`) kiriting;
+3. yuborish vaqtini tanlang;
+4. "Botga ulash" tugmasini bosing va ochilgan Telegram havolasida **Start** ni bosing (havola 15 daqiqa amal qiladi, har superadmin o'zi ulanadi);
+5. "Hozir yuborish" bilan sinab ko'ring.
+
+Ogohlantirishlar **asosiy (xodim) botidan** keladi: yuborish muvaffaqiyatsiz bo'lsa, eng yangi nusxa 26 soatdan eski bo'lsa, ulangan superadmin bo'lmasa yoki ochiq kalit kiritilmagan bo'lsa (kuniga bir marta). Buning uchun superadmin asosiy botga ham ulangan bo'lishi kerak.
+
+### Zaxira botidan tiklash
+
+Telegram'dan keladigan fayllar:
+- `yuksalish_YYYY-MM-DD_HHMM.archive.gz.age` — nusxa 45 MB dan kichik bo'lsa, bitta fayl;
+- `...age.part01`, `...age.part02`, ... — kattaroq bo'lsa, qismlar.
+
+Izohda asl nom, qismlar soni va **SHA-256** (shifrlangan butun faylniki) yoziladi.
+
+**Windows (PowerShell):**
+```powershell
+cd D:\Zaxira
+# 1) Qismlar bo'lsa — birlashtirish (tartib muhim; bitta .age fayl bo'lsa bu qadamni o'tkazing)
+cmd /c copy /b yuksalish_2026-12-03_0300.archive.gz.age.part01 + yuksalish_2026-12-03_0300.archive.gz.age.part02 yuksalish_2026-12-03_0300.archive.gz.age
+# (3+ qism bo'lsa: part01 + part02 + part03 ...)
+# 2) Butunlik: chiqqan xesh Telegram izohidagi SHA-256 bilan bir xil bo'lishi shart
+(Get-FileHash yuksalish_2026-12-03_0300.archive.gz.age -Algorithm SHA256).Hash.ToLower()
+# 3) Ochish (yopiq kalit bilan)
+age -d -i D:\Zaxira\yuksalish-zaxira-kalit.txt -o yuksalish_2026-12-03_0300.archive.gz yuksalish_2026-12-03_0300.archive.gz.age
+```
+
+**Linux:**
+```bash
+cat yuksalish_2026-12-03_0300.archive.gz.age.part* > yuksalish_2026-12-03_0300.archive.gz.age   # qismlar bo'lsa
+sha256sum yuksalish_2026-12-03_0300.archive.gz.age                                              # izohdagi bilan solishtiring
+age -d -i ~/yuksalish-zaxira-kalit.txt -o yuksalish_2026-12-03_0300.archive.gz yuksalish_2026-12-03_0300.archive.gz.age
+```
+
+**Serverga qaytarish.** Ochilgan `.archive.gz` ni serverga ko'chirib (`scp yuksalish_...archive.gz yuksalish@VPS_IP:/tmp/`), yuqoridagi "Zaxiradan tiklash" buyrug'ini shu fayl bilan bajaring. `--drop` mavjud kolleksiyalarni almashtiradi. Undan oldin joriy holatdan `./deploy/backup.sh` bilan yangi nusxa oling.
+
+**Oylik mashq (jonli bazaga tegmasdan, o'z kompyuteringizda Docker bilan):**
+```powershell
+docker run -d --name tiklash-mashq mongo:7
+docker cp yuksalish_2026-12-03_0300.archive.gz tiklash-mashq:/tmp/z.gz
+docker exec tiklash-mashq mongorestore --archive=/tmp/z.gz --gzip
+docker exec tiklash-mashq mongosh --quiet yuksalish --eval "db.getCollectionNames().length + ' ta kolleksiya; users: ' + db.users.countDocuments()"
+docker rm -f tiklash-mashq
+```
+Mashqdan keyin ochilgan `.archive.gz` faylni o'chiring: unda shaxsiy ma'lumot shifrsiz turadi.
 
 ## 9a. MongoDB replica set ga o'tish (moliya F0)
 

@@ -53,6 +53,11 @@ const schema = z.object({
     (v) => (v === '' ? undefined : v),
     z.string().trim().max(200).optional(),
   ),
+  // Zaxira boti: mongodump arxivlari papkasi (api konteynerida FAQAT o'qish uchun ulanadi)
+  BACKUP_DIR_RO: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().trim().min(1).max(500).default('/data/backups'),
+  ),
   RATING_DEBOUNCE_MS: z.coerce.number().int().min(0).default(5000),
   // "Fayl + kalit" (§23): test fayllari (PDF/rasm) MongoDB'da EMAS, shu papkada (docker: alohida volume). Bo'sh bo'lsa: ./data/exam-files
   EXAM_FILES_DIR: z.preprocess(
