@@ -14,6 +14,7 @@ import {
   pickYear,
   resolvePeriod,
   type PeriodSel,
+  type YearInfo,
 } from './parent.period';
 
 /** Ro'yxat chegarasi: bir davr (yil) ichida ham so'rov cheklangan */
@@ -28,19 +29,36 @@ interface SubjectAgg {
   average: number | null;
   count: number;
   lastDate: string | null;
+  /** So'nggi baholar (eskidan yangiga), ko'pi bilan RECENT_N ta */
+  recent: number[];
 }
+
+/** Fan qatoridagi mini-kvadratlar soni */
+const RECENT_N = 4;
+type Dist = Record<'2' | '3' | '4' | '5', number>;
+const emptyDist = (): Dist => ({ '2': 0, '3': 0, '4': 0, '5': 0 });
 
 /** Davr bo'yicha fanlar: o'rtacha va soni (bitta aggregate, N+1 yo'q). Bahosiz sinf fanlari ham chiqadi */
 export async function subjectAverages(
   child: ResolvedChild,
   period: PeriodSel,
   yearId: string,
-): Promise<{ subjects: SubjectAgg[]; average: number | null; count: number }> {
+): Promise<{
+  subjects: SubjectAgg[];
+  average: number | null;
+  count: number;
+  distribution: Dist;
+}> {
   const rows = await SubjectGrade.aggregate<{
     _id: Types.ObjectId;
     count: number;
     sum: number;
     last: string;
+    v2: number;
+    v3: number;
+    v4: number;
+    v5: number;
+    values: number[];
   }>([
     {
       $match: {
@@ -50,12 +68,31 @@ export async function subjectAverages(
         date: { $gte: period.from, $lte: period.to },
       },
     },
+    { $sort: { date: 1, lessonNo: 1 } },
     {
       $group: {
         _id: '$subjectId',
         count: { $sum: 1 },
         sum: { $sum: '$value' },
         last: { $max: '$date' },
+        // Taqsimot uchun soni (qiymat bo'yicha) va so'nggi N ta baho
+        v2: { $sum: { $cond: [{ $eq: ['$value', 2] }, 1, 0] } },
+        v3: { $sum: { $cond: [{ $eq: ['$value', 3] }, 1, 0] } },
+        v4: { $sum: { $cond: [{ $eq: ['$value', 4] }, 1, 0] } },
+        v5: { $sum: { $cond: [{ $eq: ['$value', 5] }, 1, 0] } },
+        values: { $push: '$value' },
+      },
+    },
+    {
+      $project: {
+        count: 1,
+        sum: 1,
+        last: 1,
+        v2: 1,
+        v3: 1,
+        v4: 1,
+        v5: 1,
+        values: { $slice: ['$values', -RECENT_N] },
       },
     },
   ]);
@@ -86,11 +123,65 @@ export async function subjectAverages(
         average: r ? avg(r.sum, r.count) : null,
         count: r?.count ?? 0,
         lastDate: r?.last ?? null,
+        recent: r?.values ?? [],
       };
     });
   const total = rows.reduce((s, r) => s + r.count, 0);
   const sum = rows.reduce((s, r) => s + r.sum, 0);
-  return { subjects, average: avg(sum, total), count: total };
+  const distribution = emptyDist();
+  for (const r of rows) {
+    distribution['2'] += r.v2;
+    distribution['3'] += r.v3;
+    distribution['4'] += r.v4;
+    distribution['5'] += r.v5;
+  }
+  return { subjects, average: avg(sum, total), count: total, distribution };
+}
+
+/** Davr bo'yicha umumiy o'rtacha (bitta indeksli aggregate, fan nomlarisiz) */
+async function periodAverage(child: ResolvedChild, r: { from: string; to: string }) {
+  const [row] = await SubjectGrade.aggregate<{ count: number; sum: number }>([
+    {
+      $match: {
+        schoolId: oid(child.schoolId),
+        studentId: oid(child.studentId),
+        isDeleted: false,
+        date: { $gte: r.from, $lte: r.to },
+      },
+    },
+    { $group: { _id: null, count: { $sum: 1 }, sum: { $sum: '$value' } } },
+  ]);
+  return row ? avg(row.sum, row.count) : null;
+}
+
+/**
+ * Oldingi davr (taqqoslash uchun): chorak -> oldingi chorak, oy -> oldingi oy (shu yil ichida).
+ * Yil va birinchi chorak/oy uchun null. Oldingi davrda baho bo'lmasa average null.
+ */
+async function previousPeriod(child: ResolvedChild, year: YearInfo, period: PeriodSel) {
+  let key: string | null = null;
+  if (period.type === 'quarter') {
+    const i = year.periods.findIndex((p) => p.key === period.key);
+    key = i > 0 ? year.periods[i - 1].key : null;
+  } else if (period.type === 'month') {
+    const d = new Date(`${period.key.slice(6)}-01T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() - 1);
+    const m = d.toISOString().slice(0, 7);
+    key = `month:${m}`;
+  }
+  if (!key) return null;
+  let prev: PeriodSel;
+  try {
+    prev = resolvePeriod(child, year, key);
+  } catch {
+    return null;
+  }
+  return {
+    type: prev.type,
+    key: prev.key,
+    label: prev.label,
+    average: await periodAverage(child, prev),
+  };
 }
 
 export async function gradesOverview(
@@ -101,13 +192,17 @@ export async function gradesOverview(
   const years = await loadYears(child);
   const year = pickYear(years, q.yearId);
   const period = resolvePeriod(child, year, q.period);
-  const agg = await subjectAverages(child, period, year.id);
+  const [agg, previous] = await Promise.all([
+    subjectAverages(child, period, year.id),
+    previousPeriod(child, year, period),
+  ]);
   return {
     year,
     years: child.settings.showPastYears ? years : [],
     period,
     options: periodOptions(year),
     ...agg,
+    previous,
   };
 }
 
@@ -163,7 +258,7 @@ export async function gradesBySubject(
         .lean()
     : [];
 
-  const distribution: Record<'2' | '3' | '4' | '5', number> = { '2': 0, '3': 0, '4': 0, '5': 0 };
+  const distribution = emptyDist();
   let sum = 0;
   for (const g of list) {
     distribution[String(g.value) as '2' | '3' | '4' | '5']++;

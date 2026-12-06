@@ -69,7 +69,22 @@ export const toGradesOverviewDto = (r: GradesOverview) => ({
     average: s.average,
     count: s.count,
     lastDate: s.lastDate,
+    recent: [...s.recent],
   })),
+  distribution: {
+    '2': r.distribution['2'],
+    '3': r.distribution['3'],
+    '4': r.distribution['4'],
+    '5': r.distribution['5'],
+  },
+  previous: r.previous
+    ? {
+        type: r.previous.type,
+        key: r.previous.key,
+        label: r.previous.label,
+        average: r.previous.average,
+      }
+    : null,
 });
 
 type GradeDetail = Awaited<ReturnType<typeof gradesBySubject>>;

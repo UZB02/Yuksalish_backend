@@ -53,6 +53,14 @@ describe('parent-read: bosh sahifa va farzandlar', () => {
       absent: 0,
     });
     expect(d.attendance.month).toMatchObject({ month: '2026-11', rate: 66.67 });
+    expect(d.attendance.week).toEqual({
+      from: '2026-11-16',
+      to: '2026-11-21',
+      days: [
+        { date: '2026-11-17', status: 'partial' },
+        { date: TODAY, status: 'late' },
+      ],
+    });
     expect(d.attendance.month.counts).toMatchObject({
       present: 1,
       late: 1,
@@ -104,6 +112,40 @@ describe('parent-read: baholar', () => {
     expect((await get(w, `${kid(w)}/grades?period=month:2026-10`)).body.data.count).toBe(0);
     expect((await get(w, `${kid(w)}/grades?period=p9`)).status).toBe(404);
     expect((await get(w, `${kid(w)}/grades?period=bad`)).status).toBe(400);
+  });
+
+  it('taqsimot, so`nggi 4 baho, oldingi davr o`rtachasi (faqat o`z bahosi)', async () => {
+    const w = await buildWorld();
+    const d = (await get(w, `${kid(w)}/grades`)).body.data;
+    // a3 ning 2/2/3 baholari kirmaydi
+    expect(d.distribution).toEqual({ '2': 0, '3': 0, '4': 1, '5': 2 });
+    expect(d.subjects.map((s: { recent: number[] }) => s.recent)).toEqual([[5], [5, 4]]);
+    expect(d.previous).toBeNull();
+
+    const tpl = await SubjectGrade.findOne({ studentId: w.a1.id, subjectId: w.math.id }).lean();
+    const extra = (date: string, value: number) =>
+      SubjectGrade.create({
+        schoolId: tpl!.schoolId,
+        studentId: tpl!.studentId,
+        classId: tpl!.classId,
+        subjectId: tpl!.subjectId,
+        teacherId: tpl!.teacherId,
+        academicYearId: tpl!.academicYearId,
+        value,
+        date,
+        lessonNo: 0,
+      });
+    await extra('2026-10-10', 3);
+    await extra('2026-11-02', 2);
+    await extra('2026-11-03', 3);
+    await extra('2026-11-19', 4);
+    const p2 = (await get(w, `${kid(w)}/grades?period=p2`)).body.data;
+    // sana tartibida so'nggi 4 ta: 11-03=3, 11-16=5, 11-17=4, 11-19=4
+    expect(p2.subjects[1].recent).toEqual([3, 5, 4, 4]);
+    expect(p2.previous).toEqual({ type: 'quarter', key: 'p1', label: '1-chorak', average: 3 });
+    expect((await get(w, `${kid(w)}/grades?period=p1`)).body.data.previous).toBeNull();
+    const m = (await get(w, `${kid(w)}/grades?period=month:2026-11`)).body.data;
+    expect(m.previous).toMatchObject({ type: 'month', key: 'month:2026-10', average: 3 });
   });
 
   it('fan ro`yxati: baholar, taqsimot, o`qituvchi ismi; izoh faqat showComments bilan', async () => {
