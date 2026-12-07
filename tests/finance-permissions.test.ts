@@ -336,6 +336,24 @@ describe('finance sozlamasi', () => {
       }),
     ).toBe(1);
   });
+
+  it('global qamrovda enabled:true rad etiladi (400), enabled:false va boshqa kalitlar ruxsat', async () => {
+    const w = await financeWorld('a', { enabled: false });
+    const root = await superToken();
+    const putGlobal = (values: object) =>
+      request(app)
+        .put('/api/v1/settings/finance')
+        .set(bearer(root))
+        .send({ scope: 'global', values });
+    const bad = await putGlobal({ enabled: true, dueDay: 5 });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(bad.body)).toContain('values.enabled');
+    const ok = await putGlobal({ enabled: false, dueDay: 5 });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.global).toMatchObject({ enabled: false, dueDay: 5 });
+    // maktab hali o'chiq
+    expect((await fin(w.tokens.admin).get('/contracts')).status).toBe(403);
+  });
 });
 
 describe('audit', () => {

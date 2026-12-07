@@ -109,6 +109,22 @@ export function normalizeFinance(values: Record<string, unknown>): Record<string
   return out;
 }
 
+/**
+ * Qamrov tekshiruvi: global qatlamda `enabled:true` taqiqlangan — aks holda moliya BARCHA maktablarda
+ * birdan yoqiladi (har kuni 06:00 hisob yoziladi). Moliya faqat maktab bo'yicha yoqiladi.
+ * `enabled:false` globalda ruxsat (forma barcha kalitlarni yuboradi).
+ */
+export function assertFinanceScope(
+  scope: 'global' | 'school',
+  values: Record<string, unknown> | null,
+): void {
+  if (scope === 'global' && values && values.enabled === true) {
+    throw AppError.validation("Sozlamalar noto'g'ri", [
+      { path: 'values.enabled', message: 'Moliya faqat maktab bo‘yicha yoqiladi' },
+    ]);
+  }
+}
+
 /** Birlashgan qiymat mantiqan to'g'rimi (eski saqlangan qiymatlar bilan ham o'tishi kerak) */
 export function validateFinance(merged: Record<string, unknown>): void {
   const m = normalizeFinance(merged) as unknown as FinanceSettings;

@@ -11,6 +11,7 @@ import { EXAMS_DEFAULTS, EXAMS_KEY, examsValuesSchema, guardExamsWrite } from '.
 import {
   FINANCE_DEFAULTS,
   FINANCE_KEY,
+  assertFinanceScope,
   financeValuesSchema,
   normalizeFinance,
   validateFinance,
@@ -156,6 +157,7 @@ export const SETTING_DEFS: Record<string, SettingDef> = {
     valuesSchema: financeValuesSchema,
     normalize: normalizeFinance,
     validateMerged: validateFinance,
+    validateScope: assertFinanceScope,
   },
   // Imtihon: yozish — superadmin (hammasi) yoki exams.manage li maktab admini (enabled dan tashqari).
   // Reytingni qayta hisoblashga ta'sir qilmaydi (ratings.events faqat scoring/rating/attendance).
