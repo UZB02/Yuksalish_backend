@@ -12,6 +12,16 @@ import { cashDayDto, cashDayService } from './cashday.service';
 import { chargesService } from './charges.service';
 import { contractsService } from './contracts.service';
 import { debtorsService } from './debtors.service';
+import {
+  EXPORT_ROW_CAP,
+  classesLayout,
+  dailyLayout,
+  debtorsLayout,
+  discountsLayout,
+  monthlyLayout,
+  sendReport,
+} from './finance.reports.excel';
+import { classesReport, discountsReport, monthlyReport } from './finance.reports.service';
 import { discountsService } from './discounts.service';
 import { classNamesOf, feePlansService } from './fee-plans.service';
 import {
@@ -23,7 +33,7 @@ import {
   toLedgerDto,
 } from './finance.dto';
 import { financeGate, requireReplicaSet } from './finance.guard';
-import { financeCtx } from './finance.runtime';
+import { financeCtx, isSuperadminCtx } from './finance.runtime';
 import { currentPeriod } from './finance.period';
 import { financeReadService } from './finance.read.service';
 import { overviewService } from './overview.service';
@@ -36,7 +46,11 @@ import {
   cashDayCloseBody,
   cashDayListQuery,
   cashDayReopenBody,
+  classesReportQuery,
+  debtorsExportQuery,
   debtorsQuery,
+  discountsReportQuery,
+  monthlyReportQuery,
   contractCreateBody,
   contractListQuery,
   dailyReportQuery,
@@ -84,6 +98,7 @@ const approve = guards(requirePermission('finance.approve'));
 const cash = guards(requirePermission('finance.cash'));
 const cashOrApprove = guards(requireAnyPermission('finance.cash', 'finance.approve'));
 const receiptAccess = guards(requireAnyPermission('finance.cash', 'finance.view'));
+const reports = guards(requirePermission('finance.reports'));
 const cashOrReports = guards(requireAnyPermission('finance.cash', 'finance.reports'));
 const feePlanRead = guards(requireAnyPermission('finance.view', 'finance.manage'));
 // Faqat superadmin (X-School-Id bilan): chegirma yaratish/bekor qilish
@@ -317,7 +332,10 @@ financeRouter.get(
   ...view.read,
   validate({ query: debtorsQuery }),
   asyncHandler(async (req, res) => {
-    const { items, meta, totals, classes } = await debtorsService.list(sid(req), req.query as never);
+    const { items, meta, totals, classes } = await debtorsService.list(
+      sid(req),
+      req.query as never,
+    );
     ok(res, { items, meta, totals, classes });
   }),
 );
@@ -408,6 +426,90 @@ financeRouter.get(
   ...cashOrReports.read,
   validate({ query: dailyReportQuery }),
   asyncHandler(async (req, res) => {
-    ok(res, await cashReportService.daily(fctx(req), req.query as never));
+    const { format, ...q } = req.query as {
+      format: 'json' | 'xlsx';
+      date?: string;
+      cashierId?: string;
+    };
+    const c = fctx(req);
+    if (format === 'xlsx') {
+      // Excel faqat finance.reports (kassir o'z kunlik JSON hisobotini ko'radi, fayl olmaydi)
+      if (!isSuperadminCtx(c) && !c.permissions.includes('finance.reports'))
+        throw AppError.forbidden();
+      const built = await dailyLayout(c, await cashReportService.daily(c, q));
+      return sendReport(res, c, 'daily', q, built);
+    }
+    ok(res, await cashReportService.daily(c, q));
+  }),
+);
+
+// ---- F3.4: hisobotlar (faqat o'qish). JSON ham, xlsx ham faqat finance.reports ----
+financeRouter.get(
+  '/reports/monthly',
+  ...reports.read,
+  validate({ query: monthlyReportQuery }),
+  asyncHandler(async (req, res) => {
+    const { format, ...q } = req.query as { format: 'json' | 'xlsx'; from?: string; to?: string };
+    const r = await monthlyReport(sid(req), q);
+    if (format === 'xlsx')
+      return sendReport(
+        res,
+        fctx(req),
+        'monthly',
+        { from: r.from, to: r.to },
+        await monthlyLayout(fctx(req), r),
+      );
+    ok(res, r);
+  }),
+);
+financeRouter.get(
+  '/reports/classes',
+  ...reports.read,
+  validate({ query: classesReportQuery }),
+  asyncHandler(async (req, res) => {
+    const { format, ...q } = req.query as { format: 'json' | 'xlsx'; academicYearId?: string };
+    const r = await classesReport(sid(req), q.academicYearId);
+    if (format === 'xlsx')
+      return sendReport(
+        res,
+        fctx(req),
+        'classes',
+        { academicYearId: r.academicYearId },
+        await classesLayout(fctx(req), r),
+      );
+    ok(res, r);
+  }),
+);
+financeRouter.get(
+  '/reports/discounts',
+  ...reports.read,
+  validate({ query: discountsReportQuery }),
+  asyncHandler(async (req, res) => {
+    const { format, ...q } = req.query as {
+      format: 'json' | 'xlsx';
+      academicYearId?: string;
+      kind?: never;
+      status?: 'active' | 'revoked';
+    };
+    const r = await discountsReport(sid(req), q);
+    if (format === 'xlsx')
+      return sendReport(
+        res,
+        fctx(req),
+        'discounts',
+        { ...q, academicYearId: r.academicYearId },
+        await discountsLayout(fctx(req), r),
+      );
+    ok(res, r);
+  }),
+);
+financeRouter.get(
+  '/debtors/export',
+  ...reports.read,
+  validate({ query: debtorsExportQuery }),
+  asyncHandler(async (req, res) => {
+    const q = req.query as never as Parameters<typeof debtorsService.exportRows>[1];
+    const { rows, totals } = await debtorsService.exportRows(sid(req), q, EXPORT_ROW_CAP);
+    await sendReport(res, fctx(req), 'debtors', q, await debtorsLayout(fctx(req), rows, totals));
   }),
 );

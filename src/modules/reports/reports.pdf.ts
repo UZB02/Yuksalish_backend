@@ -41,7 +41,8 @@ export const fmtCell = (c: Column, v: unknown): string => {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'boolean') return v ? 'Ha' : "Yo'q";
   if (c.type === 'date' && typeof v === 'string') return fmtDate(v);
-  if (typeof v === 'number') return c.type === 'int' ? String(Math.round(v)) : v.toFixed(2);
+  if (typeof v === 'number')
+    return c.type === 'int' || c.type === 'money' ? String(Math.round(v)) : v.toFixed(2);
   return String(v);
 };
 

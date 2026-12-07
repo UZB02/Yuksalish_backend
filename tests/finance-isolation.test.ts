@@ -209,6 +209,11 @@ describe('ikki maktab izolyatsiyasi', () => {
       'GET /students/search',
       'GET /debtors', // boshqa maktab o'quvchisi finance-debtors testida
       'GET /overview', // begona o'quv yili finance-debtors testida (404)
+      // F3.4 hisobotlar: izolyatsiya va ruxsat finance-reports testida
+      'GET /reports/monthly',
+      'GET /reports/classes',
+      'GET /reports/discounts',
+      'GET /debtors/export',
     ];
     const covered = [...matrix.map((m) => m[0]), ...noForeignId].sort();
     // Yangi endpoint qo'shilsa shu test yiqiladi va matritsaga qo'shishni talab qiladi

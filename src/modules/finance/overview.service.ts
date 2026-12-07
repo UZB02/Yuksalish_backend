@@ -10,6 +10,7 @@ import { User } from '../../models/User';
 import { isId } from '../../utils/helpers';
 import { computeDebtors } from './debtors.service';
 import { currentPeriod, periodsInRange } from './finance.period';
+import { loadLedgerGroups } from './ledger.groups';
 
 export interface OverviewMonth {
   period: string;
@@ -49,14 +50,6 @@ export interface FinanceOverview {
   }[];
 }
 
-/** Kassa sanasi: businessDate, yo'q bo'lsa createdAt ning Toshkent sanasi */
-const CASH_DATE = {
-  $ifNull: [
-    '$businessDate',
-    { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Tashkent' } },
-  ],
-};
-
 export const overviewService = {
   async overview(schoolId: string, academicYearId?: string): Promise<FinanceOverview> {
     if (academicYearId !== undefined && !isId(academicYearId))
@@ -74,63 +67,8 @@ export const overviewService = {
     );
     const inYear = new Set(periods);
 
-    // A: oy (period) va kassa oyi bo'yicha guruh. period=null reversal (to'lov/qaytarish stornosi) B da
-    const groupA = LedgerEntry.aggregate<{
-      _id: { type: LedgerType; period: string | null; cm: string; method: LedgerMethod | null };
-      s: number;
-    }>([
-      {
-        $match: {
-          schoolId: schId,
-          type: { $ne: 'opening_balance' },
-          $nor: [{ type: 'reversal', period: null }],
-        },
-      },
-      { $addFields: { cd: CASH_DATE } },
-      {
-        $group: {
-          _id: {
-            type: '$type',
-            period: '$period',
-            cm: { $substrBytes: ['$cd', 0, 7] },
-            method: '$method',
-          },
-          s: { $sum: '$amount' },
-        },
-      },
-    ]);
-    // B: period=null reversal: asl yozuv turi va usuli bo'yicha (boshlang'ich qoldiq stornosi kassaga kirmaydi)
-    const groupB = LedgerEntry.aggregate<{
-      _id: { orig: LedgerType; method: LedgerMethod | null; cm: string };
-      s: number;
-    }>([
-      { $match: { schoolId: schId, type: 'reversal', period: null } },
-      {
-        $lookup: {
-          from: LedgerEntry.collection.name,
-          localField: 'reversesId',
-          foreignField: '_id',
-          as: 'orig',
-        },
-      },
-      { $unwind: '$orig' },
-      { $match: { 'orig.type': { $in: ['payment', 'refund'] } } },
-      { $addFields: { cd: CASH_DATE } },
-      {
-        $group: {
-          _id: {
-            orig: '$orig.type',
-            method: '$orig.method',
-            cm: { $substrBytes: ['$cd', 0, 7] },
-          },
-          s: { $sum: '$amount' },
-        },
-      },
-    ]);
-
-    const [a, b, debtors, adv, activeContracts, recentRows] = await Promise.all([
-      groupA,
-      groupB,
+    const [{ a, b }, debtors, adv, activeContracts, recentRows] = await Promise.all([
+      loadLedgerGroups(schId),
       computeDebtors(schoolId, { includeInactive: true }),
       StudentBalance.aggregate<{ s: number; n: number }>([
         { $match: { schoolId: schId, balance: { $lt: 0 } } },

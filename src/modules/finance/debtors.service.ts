@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { AppError } from '../../core/errors';
 import { buildMeta, skipOf } from '../../core/pagination';
 import { AcademicYear } from '../../models/AcademicYear';
 import { ClassModel as Class } from '../../models/Class';
@@ -30,6 +31,10 @@ export interface DebtorCore {
 export interface DebtorRow extends DebtorCore {
   className: string;
   payerName: string | null;
+}
+/** Eksport uchun: to'lovchi telefoni bilan (ro'yxat javobida YO'Q) */
+export interface DebtorExportRow extends DebtorRow {
+  payerPhone: string | null;
 }
 
 export interface DebtorsQuery {
@@ -167,10 +172,50 @@ export const debtorsService = {
       .sort((x, y) => x.name.localeCompare(y.name, 'uz', { numeric: true }));
     return { items, meta: buildMeta(q.page, q.limit, all.length), totals, classes };
   },
+
+  /** Eksport: sahifalashsiz, to'lovchi telefoni bilan. Faqat o'qish. */
+  async exportRows(
+    schoolId: string,
+    q: Omit<DebtorsQuery, 'page' | 'limit'>,
+    cap: number,
+  ): Promise<{
+    rows: DebtorExportRow[];
+    totals: { count: number; sum: number; overdueSum: number };
+  }> {
+    const all = await computeDebtors(schoolId, {
+      classId: q.classId,
+      q: q.q,
+      includeInactive: q.includeInactive ?? false,
+      overdueOnly: q.status === 'overdue',
+    });
+    if (all.length > cap)
+      throw AppError.validation(
+        `Qarzdorlar soni ${all.length} ta: eksport chegarasi ${cap} qator. Filtr (sinf, kechikkan) bilan toraytiring`,
+        [{ path: 'filter', message: `Ko'pi bilan ${cap} qator` }],
+      );
+    return {
+      rows: await withDetails(schoolId, all, true),
+      totals: {
+        count: all.length,
+        sum: all.reduce((t, r) => t + r.balance, 0),
+        overdueSum: all.reduce((t, r) => t + r.overdue, 0),
+      },
+    };
+  },
 };
 
 /** Sahifadagi qatorlarga sinf nomi va to'lovchi ismi (har biri bitta $in so'rov) */
-async function withDetails(schoolId: string, rows: DebtorCore[]): Promise<DebtorRow[]> {
+async function withDetails(schoolId: string, rows: DebtorCore[]): Promise<DebtorRow[]>;
+async function withDetails(
+  schoolId: string,
+  rows: DebtorCore[],
+  withPhone: true,
+): Promise<DebtorExportRow[]>;
+async function withDetails(
+  schoolId: string,
+  rows: DebtorCore[],
+  withPhone = false,
+): Promise<DebtorRow[] | DebtorExportRow[]> {
   if (rows.length === 0) return [];
   const schId = new Types.ObjectId(schoolId);
   const sIds = rows.map((r) => new Types.ObjectId(r.studentId));
@@ -211,13 +256,15 @@ async function withDetails(schoolId: string, rows: DebtorCore[]): Promise<Debtor
   }
   const parents = parentOf.size
     ? await Parent.find({ _id: { $in: [...new Set(parentOf.values())] } })
-        .select('fullName')
+        .select('fullName phone')
         .lean()
     : [];
   const nameOf = new Map(parents.map((p) => [String(p._id), p.fullName]));
+  const phoneOf = new Map(parents.map((p) => [String(p._id), p.phone]));
   return rows.map((r) => ({
     ...r,
     className: className.get(r.classId) ?? '',
     payerName: nameOf.get(parentOf.get(r.studentId) ?? '') ?? null,
+    ...(withPhone ? { payerPhone: phoneOf.get(parentOf.get(r.studentId) ?? '') ?? null } : {}),
   }));
 }

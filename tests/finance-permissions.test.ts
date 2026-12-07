@@ -61,6 +61,11 @@ const NEED: Record<string, Need> = {
   'POST /cash-days/close': 'cash|approve',
   'POST /cash-days/:id/reopen': 'approve',
   'GET /reports/daily': 'cash|reports',
+  // F3.4 hisobotlar (daily xlsx faqat reports: finance-reports testida)
+  'GET /reports/monthly': 'reports',
+  'GET /reports/classes': 'reports',
+  'GET /reports/discounts': 'reports',
+  'GET /debtors/export': 'reports',
 };
 const allows = (need: Need, perm: string) => need.split('|').includes(perm);
 

@@ -59,6 +59,7 @@ function writeTable(ws: ExcelJS.Worksheet, table: Table, startRow: number): numb
       cell.value = cellValue(c, row[c.key]);
       if (c.type === 'number' || c.type === 'percent') cell.numFmt = '0.00';
       else if (c.type === 'int') cell.numFmt = '0';
+      else if (c.type === 'money') cell.numFmt = '#,##0';
       else if (c.type === 'date') cell.numFmt = 'dd.mm.yyyy';
       cell.alignment = {
         vertical: 'middle',

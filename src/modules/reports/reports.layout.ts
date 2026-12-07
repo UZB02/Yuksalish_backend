@@ -6,7 +6,7 @@ export interface ReportMeta {
   scope: string;
 }
 
-export type ColumnType = 'text' | 'int' | 'number' | 'percent' | 'date';
+export type ColumnType = 'text' | 'int' | 'number' | 'percent' | 'date' | 'money';
 
 export interface Column {
   header: string;

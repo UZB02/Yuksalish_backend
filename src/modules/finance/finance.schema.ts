@@ -164,9 +164,13 @@ export const cashDayListQuery = z.object({
   ...paginationQuery,
 });
 
+/** F3.4: 'xlsx' bo'lsa fayl qaytadi (faqat finance.reports); standart json */
+const reportFormat = z.enum(['json', 'xlsx']).default('json');
+
 export const dailyReportQuery = z.object({
   date: dateStrSchema.optional(),
   cashierId: objectIdSchema.optional(),
+  format: reportFormat,
 });
 
 // ---- F3.3: qarzdorlar va umumiy ko'rinish ----
@@ -179,3 +183,27 @@ export const debtorsQuery = z.object({
 });
 
 export const overviewQuery = z.object({ academicYearId: objectIdSchema.optional() });
+
+// ---- F3.4: hisobotlar ----
+export const monthlyReportQuery = z
+  .object({ from: periodSchema.optional(), to: periodSchema.optional(), format: reportFormat })
+  .refine((v) => !v.from || !v.to || v.from <= v.to, {
+    message: "from to dan keyin bo'lmasin",
+    path: ['from'],
+  });
+export const classesReportQuery = z.object({
+  academicYearId: objectIdSchema.optional(),
+  format: reportFormat,
+});
+export const discountsReportQuery = z.object({
+  academicYearId: objectIdSchema.optional(),
+  kind: z.enum(DISCOUNT_KINDS).optional(),
+  status: z.enum(DISCOUNT_STATUSES).optional(),
+  format: reportFormat,
+});
+export const debtorsExportQuery = z.object({
+  classId: objectIdSchema.optional(),
+  status: z.enum(['all', 'overdue']).default('all'),
+  q: z.string().trim().min(1).max(100).optional(),
+  includeInactive: boolQuery,
+});
