@@ -12,14 +12,16 @@ import { ParentLink } from '../../models/ParentLink';
 import { Student } from '../../models/Student';
 import { todayTashkent } from '../../utils/clock';
 import { fmtDate } from '../../utils/dates';
-import { isDuplicateKeyError, isId } from '../../utils/helpers';
+import { escapeRegex, isDuplicateKeyError, isId, uniq } from '../../utils/helpers';
 import { billablePeriodsOf } from './charges.compute';
 import { chargeContract } from './charges.service';
+import { ClassModel } from '../../models/Class';
 import { auditFinance } from './finance.audit';
+import { toContractRichDto, type ContractExtra } from './finance.dto';
 import { getFinanceSettings } from './finance.config';
 import { addMonths, currentPeriod, periodOf, periodsInRange } from './finance.period';
 import { canApprove, financeCtx } from './finance.runtime';
-import { needsRecalc } from './recalc.service';
+import { markRecalcPending, needsRecalc } from './recalc.service';
 
 const snapshot = (c: ContractDoc) => ({
   number: c.number,
@@ -90,6 +92,63 @@ async function load(schoolId: string, id: string): Promise<ContractDoc> {
   return c;
 }
 
+/**
+ * Shartnomalar uchun ko'rsatish maydonlari: o'quvchi/sinf/tarif/joriy oy chegirmasi.
+ * N+1 yo'q: har biri bitta `$in` so'rov, hammasi schoolId bilan cheklangan.
+ */
+async function extrasOf(schoolId: string, contracts: ContractDoc[]) {
+  const studentIds = uniq(contracts.map((c) => String(c.studentId)));
+  const planIds = uniq(contracts.flatMap((c) => (c.feePlanId ? [String(c.feePlanId)] : [])));
+  const contractIds = contracts.map((c) => c._id);
+  const [students, plans, discounts] = await Promise.all([
+    Student.find({ _id: { $in: studentIds }, schoolId })
+      .select('fullName classId')
+      .lean(),
+    planIds.length
+      ? FeePlan.find({ _id: { $in: planIds }, schoolId })
+          .select('name')
+          .lean()
+      : Promise.resolve([]),
+    Discount.find({
+      schoolId,
+      contractId: { $in: contractIds },
+      status: 'active',
+      periods: currentPeriod(),
+    })
+      .select('contractId percent')
+      .lean(),
+  ]);
+  const classIds = uniq(students.map((s) => String(s.classId)));
+  const classes = classIds.length
+    ? await ClassModel.find({ _id: { $in: classIds }, schoolId })
+        .select('name')
+        .lean()
+    : [];
+  const className = new Map(classes.map((c) => [String(c._id), c.name]));
+  const studentOf = new Map(students.map((s) => [String(s._id), s]));
+  const planName = new Map(plans.map((p) => [String(p._id), p.name]));
+  const bp = new Map<string, number>();
+  for (const d of discounts)
+    bp.set(String(d.contractId), (bp.get(String(d.contractId)) ?? 0) + Math.round(d.percent * 100));
+  return new Map<string, ContractExtra>(
+    contracts.map((c) => {
+      const s = studentOf.get(String(c.studentId));
+      return [
+        c.id,
+        {
+          student: {
+            id: String(c.studentId),
+            fullName: s?.fullName ?? '',
+            className: s ? (className.get(String(s.classId)) ?? null) : null,
+          },
+          feePlanName: c.feePlanId ? (planName.get(String(c.feePlanId)) ?? null) : null,
+          currentDiscountPercent: Math.min(bp.get(c.id) ?? 0, 10000) / 100,
+        },
+      ] as const;
+    }),
+  );
+}
+
 export const contractsService = {
   async list(
     schoolId: string,
@@ -97,6 +156,9 @@ export const contractsService = {
       studentId?: string;
       academicYearId?: string;
       status?: string;
+      q?: string;
+      classId?: string;
+      recalcPending?: boolean;
       page: number;
       limit: number;
     },
@@ -105,6 +167,16 @@ export const contractsService = {
     if (q.studentId) filter.studentId = q.studentId;
     if (q.academicYearId) filter.academicYearId = q.academicYearId;
     if (q.status) filter.status = q.status;
+    if (q.recalcPending === true) filter.recalcPendingAt = { $ne: null };
+    if (q.recalcPending === false) filter.recalcPendingAt = null;
+    if (q.q || q.classId) {
+      // O'quvchi bo'yicha qidiruv (regex ESCAPE qilingan) va/yoki sinf
+      const sf: Record<string, unknown> = { schoolId };
+      if (q.q) sf.fullName = { $regex: escapeRegex(q.q), $options: 'i' };
+      if (q.classId) sf.classId = q.classId;
+      const ids = (await Student.find(sf).select('_id').lean()).map((s) => s._id);
+      filter.$and = [{ studentId: { $in: ids } }];
+    }
     const [items, total] = await Promise.all([
       Contract.find(filter)
         .sort({ createdAt: -1, _id: -1 })
@@ -112,7 +184,11 @@ export const contractsService = {
         .limit(q.limit),
       Contract.countDocuments(filter),
     ]);
-    return { items, meta: buildMeta(q.page, q.limit, total) };
+    const extras = await extrasOf(schoolId, items);
+    return {
+      items: items.map((c) => toContractRichDto(c, extras.get(c.id) as ContractExtra)),
+      meta: buildMeta(q.page, q.limit, total),
+    };
   },
 
   async get(schoolId: string, id: string) {
@@ -121,7 +197,8 @@ export const contractsService = {
       ContractAmendment.find({ schoolId, contractId: contract._id }).sort({ number: 1 }),
       Discount.find({ schoolId, contractId: contract._id }).sort({ createdAt: 1 }),
     ]);
-    return { contract, amendments, discounts };
+    const extra = (await extrasOf(schoolId, [contract])).get(contract.id) as ContractExtra;
+    return { contract, amendments, discounts, extra };
   },
 
   async create(
@@ -325,7 +402,12 @@ export const contractsService = {
         ? contract.endPeriod
         : currentPeriod();
     await chargeContract(contract.id, upTo, fctx);
-    return { contract, needsRecalc: await needsRecalc(contract) };
+    const pending = await markRecalcPending(schoolId, contract._id, await needsRecalc(contract));
+    if (pending) {
+      const fresh = await Contract.findOne({ _id: contract._id, schoolId });
+      if (fresh) contract.recalcPendingAt = fresh.recalcPendingAt ?? null;
+    }
+    return { contract, needsRecalc: pending };
   },
 
   /** Qoralamani bekor qilish (faqat draft; hisoblash bo'lmagani uchun xavfsiz) */
@@ -413,6 +495,9 @@ export const contractsService = {
         reason: amendment.reason,
       },
     );
-    return { amendment, needsRecalc: await needsRecalc(contract) };
+    return {
+      amendment,
+      needsRecalc: await markRecalcPending(schoolId, contract._id, await needsRecalc(contract)),
+    };
   },
 };

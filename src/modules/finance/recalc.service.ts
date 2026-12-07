@@ -95,6 +95,20 @@ export async function needsRecalc(contract: ContractDoc): Promise<boolean> {
   return (await computeRecalcRows(contract)).some((r) => r.delta !== 0);
 }
 
+/** needsRecalc natijasi true bo'lsa belgi qo'yadi (eski sana saqlanadi); false bo'lsa tegmaydi. Faqat ko'rsatish uchun */
+export async function markRecalcPending(
+  schoolId: string,
+  contractId: unknown,
+  needs: boolean,
+): Promise<boolean> {
+  if (needs)
+    await Contract.updateOne(
+      { _id: contractId, schoolId, recalcPendingAt: null },
+      { $set: { recalcPendingAt: new Date() } },
+    );
+  return needs;
+}
+
 async function loadContract(schoolId: string, id: string): Promise<ContractDoc> {
   if (!isId(id)) throw AppError.notFound('Shartnoma topilmadi');
   const c = await Contract.findOne({ _id: id, schoolId });
@@ -177,10 +191,19 @@ export const recalcService = {
                 `Chegaradan (${settings.twoPersonThreshold}) katta qayta hisobni faqat superadmin tasdiqlaydi`,
               );
             }
-            if (rows.length === 0) return { posted: [] as LedgerEntryDoc[], total: 0, rows };
+            if (rows.length === 0) {
+              // Farq yo'q: eskirgan belgini jurnalga yozmasdan tozalaymiz
+              if (c.recalcPendingAt)
+                await Contract.updateOne(
+                  { _id: c._id, schoolId },
+                  { $set: { recalcPendingAt: null } },
+                  { session },
+                );
+              return { posted: [] as LedgerEntryDoc[], total: 0, rows };
+            }
             const bump = await Contract.updateOne(
               { _id: c._id, schoolId, version: c.version },
-              { $inc: { version: 1 } },
+              { $inc: { version: 1 }, $set: { recalcPendingAt: null } },
               { session },
             );
             if (bump.modifiedCount !== 1)

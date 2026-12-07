@@ -7,11 +7,15 @@ import type { LedgerEntryDoc } from '../../models/LedgerEntry';
 
 const sid = (v: unknown): string | null => (v ? String(v) : null);
 
-export const toFeePlanDto = (p: FeePlanDoc) => ({
+export const toFeePlanDto = (p: FeePlanDoc, classNames?: Map<string, string>) => ({
   id: p.id,
   academicYearId: String(p.academicYearId),
   name: p.name,
   classIds: p.classIds.map(String),
+  classes: p.classIds.flatMap((id) => {
+    const name = classNames?.get(String(id));
+    return name === undefined ? [] : [{ id: String(id), name }];
+  }),
   gradeLevels: p.gradeLevels,
   monthlyAmount: p.monthlyAmount,
   dueDay: p.dueDay,
@@ -36,7 +40,22 @@ export const toContractDto = (c: ContractDoc) => ({
   signedAt: c.signedAt,
   terminatedAt: c.terminatedAt,
   terminationReason: c.terminationReason,
+  recalcPendingAt: c.recalcPendingAt ?? null,
   createdAt: c.createdAt,
+});
+
+export interface ContractExtra {
+  student: { id: string; fullName: string; className: string | null };
+  feePlanName: string | null;
+  currentDiscountPercent: number;
+}
+
+/** Boyitilgan shartnoma (ro'yxat va bitta shartnoma javobi uchun) */
+export const toContractRichDto = (c: ContractDoc, x: ContractExtra) => ({
+  ...toContractDto(c),
+  student: x.student,
+  feePlanName: x.feePlanName,
+  currentDiscountPercent: x.currentDiscountPercent,
 });
 
 export const toAmendmentDto = (a: ContractAmendmentDoc) => ({

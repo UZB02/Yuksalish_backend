@@ -11,7 +11,7 @@ import { getFinanceSettings } from './finance.config';
 import { monthNo, periodOf } from './finance.period';
 import { auditFinance } from './finance.audit';
 import { financeCtx } from './finance.runtime';
-import { needsRecalc } from './recalc.service';
+import { markRecalcPending, needsRecalc } from './recalc.service';
 
 const snapshot = (d: DiscountDoc) => ({
   contractId: String(d.contractId),
@@ -120,7 +120,10 @@ export const discountsService = {
       null,
       snapshot(discount),
     );
-    return { discount, needsRecalc: await needsRecalc(contract) };
+    return {
+      discount,
+      needsRecalc: await markRecalcPending(schoolId, contract._id, await needsRecalc(contract)),
+    };
   },
 
   async revoke(ctx: Ctx, schoolId: string, id: string, reason: string) {
@@ -162,6 +165,11 @@ export const discountsService = {
       snapshot(discount),
     );
     const contract = await Contract.findOne({ _id: discount.contractId, schoolId });
-    return { discount, needsRecalc: contract ? await needsRecalc(contract) : false };
+    return {
+      discount,
+      needsRecalc: contract
+        ? await markRecalcPending(schoolId, contract._id, await needsRecalc(contract))
+        : false,
+    };
   },
 };

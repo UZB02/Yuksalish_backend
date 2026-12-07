@@ -28,6 +28,7 @@ export interface MonthsResult {
   opening: { due: number; paid: number } | null;
   advance: number;
   balance: number;
+  recalcPendingAt: Date | null;
 }
 
 /** Taqsimlash uchun jurnaldan olingan yozuv (faqat kerakli maydonlar) */
@@ -176,6 +177,7 @@ export const studentMonthsService = {
       opening: a.openingDue > 0 ? { due: a.openingDue, paid: a.openingPaid } : null,
       advance: a.advance,
       balance: bal?.balance ?? 0,
+      recalcPendingAt: contract?.recalcPendingAt ?? null,
     };
   },
 };

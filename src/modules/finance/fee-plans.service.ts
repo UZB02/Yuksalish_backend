@@ -28,6 +28,18 @@ async function assertClassesInYear(schoolId: string, yearId: string, classIds: s
   if (n !== classIds.length) throw AppError.notFound('Sinf topilmadi');
 }
 
+/** Tariflardagi sinf nomlari (bitta so'rov, faqat shu maktab) */
+export async function classNamesOf(schoolId: string, plans: FeePlanDoc[]) {
+  const ids = uniq(plans.flatMap((p) => p.classIds.map(String)));
+  const map = new Map<string, string>();
+  if (ids.length === 0) return map;
+  const rows = await ClassModel.find({ _id: { $in: ids }, schoolId })
+    .select('name')
+    .lean();
+  for (const r of rows) map.set(String(r._id), r.name);
+  return map;
+}
+
 export const feePlansService = {
   async list(
     schoolId: string,

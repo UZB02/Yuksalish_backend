@@ -58,6 +58,12 @@ export const contractListQuery = z.object({
   studentId: objectIdSchema.optional(),
   academicYearId: objectIdSchema.optional(),
   status: z.enum(CONTRACT_STATUSES).optional(),
+  q: z.string().trim().min(1).max(60).optional(),
+  classId: objectIdSchema.optional(),
+  recalcPending: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   ...paginationQuery,
 });
 

@@ -12,11 +12,12 @@ import { cashDayDto, cashDayService } from './cashday.service';
 import { chargesService } from './charges.service';
 import { contractsService } from './contracts.service';
 import { discountsService } from './discounts.service';
-import { feePlansService } from './fee-plans.service';
+import { classNamesOf, feePlansService } from './fee-plans.service';
 import {
   toAmendmentDto,
   toContractDto,
   toDiscountDto,
+  toContractRichDto,
   toFeePlanDto,
   toLedgerDto,
 } from './finance.dto';
@@ -91,7 +92,12 @@ financeRouter.get(
   validate({ query: feePlanListQuery }),
   asyncHandler(async (req, res) => {
     const { items, meta } = await feePlansService.list(sid(req), req.query as never);
-    ok(res, items.map(toFeePlanDto), meta);
+    const names = await classNamesOf(sid(req), items);
+    ok(
+      res,
+      items.map((p) => toFeePlanDto(p, names)),
+      meta,
+    );
   }),
 );
 financeRouter.post(
@@ -99,7 +105,8 @@ financeRouter.post(
   ...manage.write,
   validate({ body: feePlanCreateBody }),
   asyncHandler(async (req, res) => {
-    created(res, toFeePlanDto(await feePlansService.create(getCtx(req), sid(req), req.body)));
+    const p = await feePlansService.create(getCtx(req), sid(req), req.body);
+    created(res, toFeePlanDto(p, await classNamesOf(sid(req), [p])));
   }),
 );
 financeRouter.patch(
@@ -107,7 +114,8 @@ financeRouter.patch(
   ...manage.write,
   validate({ params: idParams, body: feePlanUpdateBody }),
   asyncHandler(async (req, res) => {
-    ok(res, toFeePlanDto(await feePlansService.update(getCtx(req), sid(req), idOf(req), req.body)));
+    const p = await feePlansService.update(getCtx(req), sid(req), idOf(req), req.body);
+    ok(res, toFeePlanDto(p, await classNamesOf(sid(req), [p])));
   }),
 );
 
@@ -118,7 +126,7 @@ financeRouter.get(
   validate({ query: contractListQuery }),
   asyncHandler(async (req, res) => {
     const { items, meta } = await contractsService.list(sid(req), req.query as never);
-    ok(res, items.map(toContractDto), meta);
+    ok(res, items, meta);
   }),
 );
 financeRouter.get(
@@ -128,7 +136,7 @@ financeRouter.get(
   asyncHandler(async (req, res) => {
     const r = await contractsService.get(sid(req), idOf(req));
     ok(res, {
-      ...toContractDto(r.contract),
+      ...toContractRichDto(r.contract, r.extra),
       amendments: r.amendments.map(toAmendmentDto),
       discounts: r.discounts.map(toDiscountDto),
     });

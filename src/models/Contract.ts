@@ -27,6 +27,8 @@ export interface IContract {
   /** Hisob-kitobga ta'sir qiluvchi o'zgarishlar versiyasi (chegirma, kelishuv, tugatish, qayta hisob): poyga himoyasi */
   version: number;
   lastChargedAt: Date | null;
+  /** Qayta hisob kutilayotgani belgisi (faqat KO'RSATISH uchun; eski hujjatlarda yo'q = null) */
+  recalcPendingAt?: Date | null;
   createdBy: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
@@ -52,6 +54,7 @@ const contractSchema = new Schema<IContract>(
     terminationReason: { type: String, default: null },
     version: { type: Number, default: 0 },
     lastChargedAt: { type: Date, default: null },
+    recalcPendingAt: { type: Date, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true },
