@@ -26,6 +26,7 @@ import { currentPeriod } from './finance.period';
 import { financeReadService } from './finance.read.service';
 import { paymentsService } from './payments.service';
 import { receiptService } from './receipt.service';
+import { studentMonthsService } from './student-months.service';
 import {
   amendmentBody,
   cancelBody,
@@ -48,6 +49,8 @@ import {
   refundBody,
   reverseBody,
   runBody,
+  studentMonthsQuery,
+  studentSearchQuery,
   terminateBody,
 } from './finance.schema';
 import { recalcService } from './recalc.service';
@@ -266,7 +269,33 @@ financeRouter.get(
       idOf(req),
       req.query as never,
     );
-    ok(res, items.map(toLedgerDto), meta);
+    ok(
+      res,
+      items.map((r) => ({
+        ...toLedgerDto(r.entry),
+        balanceAfter: r.balanceAfter,
+        createdByName: r.createdByName,
+      })),
+      meta,
+    );
+  }),
+);
+financeRouter.get(
+  '/students/search',
+  ...receiptAccess.read,
+  validate({ query: studentSearchQuery }),
+  asyncHandler(async (req, res) => {
+    const q = req.query as unknown as { q: string; limit: number };
+    ok(res, await financeReadService.searchStudents(sid(req), q));
+  }),
+);
+financeRouter.get(
+  '/students/:id/months',
+  ...view.read,
+  validate({ params: idParams, query: studentMonthsQuery }),
+  asyncHandler(async (req, res) => {
+    const { academicYearId } = req.query as { academicYearId?: string };
+    ok(res, await studentMonthsService.months(sid(req), idOf(req), academicYearId));
   }),
 );
 

@@ -48,6 +48,8 @@ const NEED: Record<string, Need> = {
   'POST /charges/run': 'manage',
   'GET /students/:id/balance': 'view',
   'GET /students/:id/ledger': 'view',
+  'GET /students/search': 'cash|view',
+  'GET /students/:id/months': 'view',
   // F2 Kassa
   'POST /payments': 'cash',
   'POST /entries/:id/reverse': 'cash|approve',

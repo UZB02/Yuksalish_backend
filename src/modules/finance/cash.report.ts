@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { AppError } from '../../core/errors';
 import { CashDay } from '../../models/CashDay';
 import { LedgerEntry } from '../../models/LedgerEntry';
+import { Student } from '../../models/Student';
 import { User } from '../../models/User';
 import { todayTashkent } from '../../utils/clock';
 import { isSuperadminCtx, type FinanceCtx } from './finance.runtime';
@@ -10,6 +11,8 @@ interface Bucket {
   count: number;
   sum: number;
 }
+/** Kunlik ro'yxat chegarasi */
+const LIST_CAP = 500;
 const empty = (): Bucket => ({ count: 0, sum: 0 });
 
 interface Totals {
@@ -126,8 +129,25 @@ export const cashReportService = {
     }
     const dayOf = new Map(days.map((d) => [String(d.cashierId), d]));
     const ids = [...byCashier.keys()];
-    const users = await User.find({ _id: { $in: ids } }).select('fullName');
+    // Kunlik to'lovlar ro'yxati ("Bugungi tushum"): payment/refund, yangi -> eski, ko'pi bilan LIST_CAP
+    const listRows = await LedgerEntry.find({ ...match, type: { $in: ['payment', 'refund'] } })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(LIST_CAP + 1)
+      .select('type amount method receiptNo studentId reversedById createdBy createdAt')
+      .lean();
+    const payments = listRows.slice(0, LIST_CAP);
+    const studentIds = [...new Set(payments.map((p) => String(p.studentId)))];
+    const userIds = [...new Set([...ids, ...payments.map((p) => String(p.createdBy))])];
+    const [users, studs] = await Promise.all([
+      User.find({ _id: { $in: userIds } }).select('fullName'),
+      studentIds.length
+        ? Student.find({ schoolId: ctx.schoolId, _id: { $in: studentIds } })
+            .select('fullName')
+            .lean()
+        : Promise.resolve([] as { _id: unknown; fullName: string }[]),
+    ]);
     const nameOf = new Map(users.map((u) => [u.id as string, u.fullName]));
+    const studentNameOf = new Map(studs.map((st) => [String(st._id), st.fullName]));
 
     const grand = emptyTotals();
     const cashiers = ids
@@ -156,6 +176,25 @@ export const cashReportService = {
         };
       })
       .sort((a, b) => (a.cashierName ?? '').localeCompare(b.cashierName ?? ''));
-    return { date, cashiers, total: grand };
+    return {
+      date,
+      cashiers,
+      total: grand,
+      // Qo'shimcha (eski maydonlar o'zgarmagan)
+      payments: payments.map((p) => ({
+        id: String(p._id),
+        type: p.type as 'payment' | 'refund',
+        receiptNo: p.receiptNo ?? null,
+        time: p.createdAt,
+        method: p.method ?? null,
+        amount: Math.abs(p.amount),
+        studentId: String(p.studentId),
+        studentName: studentNameOf.get(String(p.studentId)) ?? null,
+        reversed: !!p.reversedById,
+        createdBy: p.createdBy ? String(p.createdBy) : null,
+        createdByName: p.createdBy ? (nameOf.get(String(p.createdBy)) ?? null) : null,
+      })),
+      paymentsTruncated: listRows.length > LIST_CAP,
+    };
   },
 };

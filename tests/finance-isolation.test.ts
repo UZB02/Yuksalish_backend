@@ -195,6 +195,7 @@ describe('ikki maktab izolyatsiyasi', () => {
       ],
       ['GET /students/:id/balance', `/students/${ids.student}/balance`, {}, false],
       ['GET /students/:id/ledger', `/students/${ids.student}/ledger`, {}, false],
+      ['GET /students/:id/months', `/students/${ids.student}/months`, {}, false],
     ];
     // Ro'yxatsiz: id/begona hujjat olmaydigan endpointlar (alohida testlarda tekshiriladi)
     const noForeignId = [
@@ -205,6 +206,7 @@ describe('ikki maktab izolyatsiyasi', () => {
       'GET /cash-days',
       'POST /cash-days/close',
       'GET /reports/daily',
+      'GET /students/search',
     ];
     const covered = [...matrix.map((m) => m[0]), ...noForeignId].sort();
     // Yangi endpoint qo'shilsa shu test yiqiladi va matritsaga qo'shishni talab qiladi

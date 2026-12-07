@@ -114,6 +114,13 @@ export const runBody = z.object({ period: periodSchema.optional() });
 
 export const ledgerQuery = z.object({ ...paginationQuery });
 
+export const studentSearchQuery = z.object({
+  q: z.string().trim().min(1).max(100),
+  limit: z.coerce.number().int().min(1).max(10).default(10),
+});
+
+export const studentMonthsQuery = z.object({ academicYearId: objectIdSchema.optional() });
+
 // ---- Kassa (F2) ----
 const payMethod = z.enum(['cash', 'card_terminal', 'bank']);
 const cashAmount = z.number().int().min(1).max(100_000_000);
