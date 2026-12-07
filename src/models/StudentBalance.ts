@@ -30,5 +30,6 @@ const balanceSchema = new Schema<IStudentBalance>(
 );
 
 balanceSchema.index({ schoolId: 1, studentId: 1 }, { unique: true });
+balanceSchema.index({ schoolId: 1, balance: -1 }); // qarzdorlar ro'yxati
 
 export const StudentBalance = model<IStudentBalance>('StudentBalance', balanceSchema);

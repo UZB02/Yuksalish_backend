@@ -11,6 +11,7 @@ import { cashReportService } from './cash.report';
 import { cashDayDto, cashDayService } from './cashday.service';
 import { chargesService } from './charges.service';
 import { contractsService } from './contracts.service';
+import { debtorsService } from './debtors.service';
 import { discountsService } from './discounts.service';
 import { classNamesOf, feePlansService } from './fee-plans.service';
 import {
@@ -25,6 +26,7 @@ import { financeGate, requireReplicaSet } from './finance.guard';
 import { financeCtx } from './finance.runtime';
 import { currentPeriod } from './finance.period';
 import { financeReadService } from './finance.read.service';
+import { overviewService } from './overview.service';
 import { paymentsService } from './payments.service';
 import { receiptService } from './receipt.service';
 import { studentMonthsService } from './student-months.service';
@@ -34,6 +36,7 @@ import {
   cashDayCloseBody,
   cashDayListQuery,
   cashDayReopenBody,
+  debtorsQuery,
   contractCreateBody,
   contractListQuery,
   dailyReportQuery,
@@ -45,6 +48,7 @@ import {
   feePlanUpdateBody,
   idParams,
   ledgerQuery,
+  overviewQuery,
   paymentBody,
   recalcConfirmBody,
   refundBody,
@@ -304,6 +308,26 @@ financeRouter.get(
   asyncHandler(async (req, res) => {
     const { academicYearId } = req.query as { academicYearId?: string };
     ok(res, await studentMonthsService.months(sid(req), idOf(req), academicYearId));
+  }),
+);
+
+// ---- F3.3: qarzdorlar va umumiy ko'rinish ----
+financeRouter.get(
+  '/debtors',
+  ...view.read,
+  validate({ query: debtorsQuery }),
+  asyncHandler(async (req, res) => {
+    const { items, meta, totals, classes } = await debtorsService.list(sid(req), req.query as never);
+    ok(res, { items, meta, totals, classes });
+  }),
+);
+financeRouter.get(
+  '/overview',
+  ...view.read,
+  validate({ query: overviewQuery }),
+  asyncHandler(async (req, res) => {
+    const { academicYearId } = req.query as { academicYearId?: string };
+    ok(res, await overviewService.overview(sid(req), academicYearId));
   }),
 );
 

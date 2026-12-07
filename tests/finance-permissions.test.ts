@@ -50,6 +50,8 @@ const NEED: Record<string, Need> = {
   'GET /students/:id/ledger': 'view',
   'GET /students/search': 'cash|view',
   'GET /students/:id/months': 'view',
+  'GET /debtors': 'view',
+  'GET /overview': 'view',
   // F2 Kassa
   'POST /payments': 'cash',
   'POST /entries/:id/reverse': 'cash|approve',

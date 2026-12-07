@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { paginationQuery } from '../../core/pagination';
+import { boolQuery, paginationQuery } from '../../core/pagination';
 import { dateStrSchema, objectIdSchema } from '../../core/validators';
 import { DISCOUNT_KINDS, DISCOUNT_STATUSES } from '../../models/Discount';
 import { CONTRACT_STATUSES } from '../../models/Contract';
@@ -168,3 +168,14 @@ export const dailyReportQuery = z.object({
   date: dateStrSchema.optional(),
   cashierId: objectIdSchema.optional(),
 });
+
+// ---- F3.3: qarzdorlar va umumiy ko'rinish ----
+export const debtorsQuery = z.object({
+  classId: objectIdSchema.optional(),
+  status: z.enum(['all', 'overdue']).default('all'),
+  q: z.string().trim().min(1).max(100).optional(),
+  includeInactive: boolQuery,
+  ...paginationQuery,
+});
+
+export const overviewQuery = z.object({ academicYearId: objectIdSchema.optional() });
