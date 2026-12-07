@@ -11,6 +11,7 @@ import { FeePlan } from '../src/models/FeePlan';
 import { LedgerEntry } from '../src/models/LedgerEntry';
 import { ParentLink } from '../src/models/ParentLink';
 import { StudentBalance } from '../src/models/StudentBalance';
+import { BulkOperation } from '../src/models/BulkOperation';
 import { financeRouter } from '../src/modules/finance/finance.routes';
 import { clock } from '../src/utils/clock';
 import { app, bearer } from './helpers';
@@ -107,6 +108,10 @@ describe('ikki maktab izolyatsiyasi', () => {
     const before = await snapshotB(b.school.id);
     const period = { effectiveFrom: '2026-12', monthlyAmount: 5, reason: 'begona kelishuv' };
 
+    const confirmX = { previewHash: 'a'.repeat(64), idempotencyKey: 'iso-key-00000001' };
+    const bulkCreate = { academicYearId: a.year.id, feePlanId: ids.plan, classIds: [a.cls.id] };
+    const bulkAmend = { feePlanId: ids.plan, ...period };
+
     // [metod yo'l, so'rov yo'li, body, faqat superadmin?]
     const matrix: [string, string, object, boolean][] = [
       [
@@ -125,6 +130,16 @@ describe('ikki maktab izolyatsiyasi', () => {
           monthlyAmount: 1000,
           startDate: '2026-12-01',
         },
+        false,
+      ],
+      // F3.5 ommaviy amallar: begona tarif/yil/sinf (qo'shimcha holatlar pastda)
+      ['POST /contracts/bulk/preview', '/contracts/bulk/preview', bulkCreate, false],
+      ['POST /contracts/bulk/confirm', '/contracts/bulk/confirm', { ...bulkCreate, ...confirmX }, false],
+      ['POST /contracts/bulk-amend/preview', '/contracts/bulk-amend/preview', bulkAmend, false],
+      [
+        'POST /contracts/bulk-amend/confirm',
+        '/contracts/bulk-amend/confirm',
+        { ...bulkAmend, ...confirmX },
         false,
       ],
       ['GET /contracts/:id', `/contracts/${ids.contract}`, {}, false],
@@ -199,6 +214,7 @@ describe('ikki maktab izolyatsiyasi', () => {
     ];
     // Ro'yxatsiz: id/begona hujjat olmaydigan endpointlar (alohida testlarda tekshiriladi)
     const noForeignId = [
+      'GET /classes', // faqat o'z maktabi: pastdagi alohida test
       'GET /fee-plans',
       'GET /contracts',
       'GET /discounts',
@@ -240,6 +256,24 @@ describe('ikki maktab izolyatsiyasi', () => {
     }
     // Body'dagi sinf/to'lovchi/tarif id'lari ham begona
     const api = fin(a.tokens.admin);
+    // F3.5: begona o'quv yili va begona sinf bilan ham 404; hech narsa yozilmaydi
+    const own = await api.post('/fee-plans', {
+      academicYearId: a.year.id,
+      name: 'own',
+      monthlyAmount: 100,
+    });
+    for (const [path, body] of [
+      ['/contracts/bulk/preview', { academicYearId: ids.year, feePlanId: own.body.data.id, classIds: [a.cls.id] }],
+      ['/contracts/bulk/preview', { academicYearId: a.year.id, feePlanId: own.body.data.id, classIds: [ids.cls] }],
+      ['/contracts/bulk/confirm', { academicYearId: ids.year, feePlanId: own.body.data.id, classIds: [a.cls.id], ...confirmX }],
+      ['/contracts/bulk/confirm', { academicYearId: a.year.id, feePlanId: own.body.data.id, classIds: [ids.cls], ...confirmX }],
+      ['/contracts/bulk-amend/preview', { feePlanId: own.body.data.id, ...period, classIds: [ids.cls] }],
+      ['/contracts/bulk-amend/confirm', { feePlanId: own.body.data.id, ...period, classIds: [ids.cls], ...confirmX }],
+    ] as [string, object][]) {
+      const r = await api.post(path, body);
+      expect(r.status, `${path} ${JSON.stringify(body)} -> ${JSON.stringify(r.body)}`).toBe(404);
+    }
+    expect(await BulkOperation.countDocuments()).toBe(0);
     const contractBody = {
       studentId: a.students[0]!.id,
       academicYearId: a.year.id,
@@ -281,6 +315,10 @@ describe('ikki maktab izolyatsiyasi', () => {
     expect((await api.get('/discounts')).body.data).toHaveLength(0);
     expect((await api.get(`/discounts?contractId=${ids.contract}`)).body.data).toHaveLength(0);
     expect((await api.get('/fee-plans')).body.data).toHaveLength(0);
+    // /classes: faqat o'z maktabi sinflari; begona o'quv yili bilan bo'sh
+    const cls = (await api.get('/classes')).body.data as { id: string }[];
+    expect(cls.map((c) => c.id)).toEqual([a.cls.id]);
+    expect((await api.get(`/classes?academicYearId=${ids.year}`)).body.data).toHaveLength(0);
     // B admini o'zinikini ko'radi
     expect((await fin(b.tokens.admin).get('/discounts')).body.data).toHaveLength(1);
     expect((await fin(b.tokens.admin).get('/fee-plans')).body.data).toHaveLength(1);

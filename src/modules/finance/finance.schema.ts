@@ -35,6 +35,10 @@ export const feePlanUpdateBody = z
     message: 'Kamida bitta maydon kerak',
   });
 
+export const financeClassesQuery = z.object({
+  academicYearId: objectIdSchema.optional(),
+});
+
 export const feePlanListQuery = z.object({
   academicYearId: objectIdSchema.optional(),
   isActive: z
@@ -80,13 +84,44 @@ export const amendmentBody = z.object({
   reason: text(3, 300),
 });
 
+const idemKey = z
+  .string()
+  .min(8)
+  .max(100)
+  .regex(/^[A-Za-z0-9_.-]+$/, "Kalitda faqat harf, raqam va _ . - bo'lishi mumkin");
+
 export const recalcConfirmBody = z.object({
-  idempotencyKey: z
-    .string()
-    .min(8)
-    .max(100)
-    .regex(/^[A-Za-z0-9_.-]+$/, "Kalitda faqat harf, raqam va _ . - bo'lishi mumkin"),
+  idempotencyKey: idemKey,
   expectedTotal: z.number().int().min(-MAX_SOM).max(MAX_SOM),
+});
+
+// ---- F3.5: ommaviy amallar ----
+const previewHash = z.string().regex(/^[0-9a-f]{64}$/, "previewHash noto'g'ri");
+const bulkClassIds = z.array(objectIdSchema).min(1).max(200);
+
+export const bulkCreateBody = z.object({
+  academicYearId: objectIdSchema,
+  feePlanId: objectIdSchema,
+  classIds: bulkClassIds,
+  startDate: dateStrSchema.optional(),
+});
+export const bulkCreateConfirmBody = bulkCreateBody.extend({
+  previewHash,
+  idempotencyKey: idemKey,
+});
+
+export const bulkAmendBody = z.object({
+  feePlanId: objectIdSchema,
+  effectiveFrom: periodSchema,
+  monthlyAmount: positiveSom,
+  reason: text(3, 300),
+  classIds: bulkClassIds.optional(),
+  includeCustom: z.boolean().default(false),
+  updatePlan: z.boolean().default(true),
+});
+export const bulkAmendConfirmBody = bulkAmendBody.extend({
+  previewHash,
+  idempotencyKey: idemKey,
 });
 
 export const discountCreateBody = z.object({

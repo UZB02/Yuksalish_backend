@@ -8,6 +8,7 @@ import { BrandingAsset } from '../../models/BrandingAsset';
 import { ClassModel } from '../../models/Class';
 import { CashDay } from '../../models/CashDay';
 import { Charge } from '../../models/Charge';
+import { BulkOperation } from '../../models/BulkOperation';
 import { Contract } from '../../models/Contract';
 import { ContractAmendment } from '../../models/ContractAmendment';
 import { Discount } from '../../models/Discount';
@@ -164,6 +165,7 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchool('financeContracts', 'Moliya: shartnomalar', Contract),
   bySchool('financeFeePlans', 'Moliya: tariflar', FeePlan),
   bySchool('financeCounters', 'Moliya: raqam hisoblagichlari', FinanceCounter),
+  bySchool('financeBulkOperations', 'Moliya: ommaviy operatsiyalar', BulkOperation),
   bySchool('financeCashDays', 'Moliya: kassa kunlari', CashDay),
   bySchoolNative('financeFiscalReceipts', 'Moliya: fiskal cheklar', FiscalReceipt),
   // Fayllar va import

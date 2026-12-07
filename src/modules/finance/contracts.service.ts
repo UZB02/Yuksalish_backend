@@ -32,7 +32,7 @@ const snapshot = (c: ContractDoc) => ({
   endDate: c.endDate,
 });
 
-async function nextSeq(
+export async function nextSeq(
   schoolId: string,
   kind: CounterKind,
   key: string,
@@ -54,7 +54,7 @@ async function pastMonthsCount(schoolId: string, c: ContractDoc): Promise<number
   return billablePeriodsOf(c, settings, periodsInRange(c.startPeriod, last)).length;
 }
 
-function assertPastStartAllowed(ctx: Ctx, startPeriod: string) {
+export function assertPastStartAllowed(ctx: Ctx, startPeriod: string) {
   if (startPeriod < currentPeriod() && !canApprove(financeCtx(ctx, '')))
     throw AppError.forbidden(
       "O'tgan oydan boshlangan shartnoma uchun finance.approve ruxsati kerak",

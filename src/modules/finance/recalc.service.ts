@@ -7,7 +7,7 @@ import { ContractAmendment } from '../../models/ContractAmendment';
 import { Discount } from '../../models/Discount';
 import { LedgerEntry, type LedgerEntryDoc } from '../../models/LedgerEntry';
 import { isId } from '../../utils/helpers';
-import { recalcMonth } from './charges.compute';
+import { recalcMonth, type ComputeAmendment } from './charges.compute';
 import { auditFinance } from './finance.audit';
 import { getFinanceSettings } from './finance.config';
 import { financeCtx, isSuperadminCtx } from './finance.runtime';
@@ -44,50 +44,102 @@ export async function computeRecalcRows(
   contract: ContractDoc,
   session?: ClientSession,
 ): Promise<RecalcRow[]> {
-  const schoolId = String(contract.schoolId);
-  const s = session ?? null;
-  const charges = await Charge.find({ schoolId, contractId: contract._id }).session(s).lean();
-  if (charges.length === 0) return [];
-  charges.sort((a, b) => a.period.localeCompare(b.period));
-  const periods = charges.map((c) => c.period);
+  const m = await computeRecalcRowsBatch([contract], session);
+  return m.get(contract.id) ?? [];
+}
 
-  const [settings, amendments, discounts, base] = await Promise.all([
+/**
+ * Ko'p shartnoma uchun bir vaqtda (N+1 siz: har kolleksiyadan bitta `$in` so'rov). Hammasi bitta maktabniki.
+ * `virtual` — hali yozilmagan qo'shimcha kelishuvlar (ommaviy summa yangilash dry-run): shartnoma id si -> kelishuv.
+ * Charge'i yo'q shartnoma xaritada bo'lmaydi.
+ */
+export async function computeRecalcRowsBatch(
+  contracts: ContractDoc[],
+  session?: ClientSession,
+  virtual?: Map<string, ComputeAmendment>,
+): Promise<Map<string, RecalcRow[]>> {
+  const out = new Map<string, RecalcRow[]>();
+  if (contracts.length === 0) return out;
+  const schoolId = String(contracts[0]!.schoolId);
+  const s = session ?? null;
+  const ids = contracts.map((c) => c._id);
+  const chargesAll = await Charge.find({ schoolId, contractId: { $in: ids } })
+    .session(s)
+    .lean();
+  if (chargesAll.length === 0) return out;
+  const chargesBy = new Map<string, typeof chargesAll>();
+  for (const c of chargesAll) {
+    const k = String(c.contractId);
+    (chargesBy.get(k) ?? chargesBy.set(k, []).get(k)!).push(c);
+  }
+  const withCharges = contracts.filter((c) => chargesBy.has(c.id));
+  const wIds = withCharges.map((c) => c._id);
+  const periods = [...new Set(chargesAll.map((c) => c.period))];
+
+  const [settings, amendmentsAll, discountsAll, base] = await Promise.all([
     getFinanceSettings(schoolId),
-    ContractAmendment.find({ schoolId, contractId: contract._id }).session(s).lean(),
-    Discount.find({ schoolId, contractId: contract._id, status: 'active' }).session(s).lean(),
+    ContractAmendment.find({ schoolId, contractId: { $in: wIds } })
+      .session(s)
+      .lean(),
+    Discount.find({ schoolId, contractId: { $in: wIds }, status: 'active' })
+      .session(s)
+      .lean(),
     LedgerEntry.find({
       schoolId,
-      contractId: contract._id,
+      contractId: { $in: wIds },
       type: { $in: ['charge', 'discount', 'adjustment'] },
       period: { $in: periods },
     })
       .session(s)
-      .select('amount period')
+      .select('amount period contractId')
       .lean(),
   ]);
   const reversals = base.length
     ? await LedgerEntry.find({
         schoolId,
-        contractId: contract._id,
+        contractId: { $in: wIds },
         type: 'reversal',
         reversesId: { $in: base.map((b) => b._id) },
       })
         .session(s)
-        .select('amount period')
+        .select('amount period contractId')
         .lean()
     : [];
 
-  const sums = new Map<string, number>();
-  for (const e of [...base, ...reversals]) {
-    if (!e.period) continue;
-    sums.set(e.period, (sums.get(e.period) ?? 0) + e.amount);
-  }
+  const group = <T extends { contractId: unknown }>(rows: T[]) => {
+    const m = new Map<string, T[]>();
+    for (const r of rows) {
+      const k = String(r.contractId);
+      (m.get(k) ?? m.set(k, []).get(k)!).push(r);
+    }
+    return m;
+  };
+  const amendBy = group(amendmentsAll);
+  const discBy = group(discountsAll);
+  const entryBy = group([...base, ...reversals]);
 
-  return charges.map((c) => {
-    const newNet = recalcMonth(contract, c, amendments, discounts, settings);
-    const currentNet = sums.get(c.period) ?? 0;
-    return { period: c.period, currentNet, newNet, delta: newNet - currentNet };
-  });
+  for (const contract of withCharges) {
+    const charges = [...(chargesBy.get(contract.id) ?? [])].sort((a, b) =>
+      a.period.localeCompare(b.period),
+    );
+    const sums = new Map<string, number>();
+    for (const e of entryBy.get(contract.id) ?? []) {
+      if (!e.period) continue;
+      sums.set(e.period, (sums.get(e.period) ?? 0) + e.amount);
+    }
+    const v = virtual?.get(contract.id);
+    const amendments = [...(amendBy.get(contract.id) ?? []), ...(v ? [v] : [])];
+    const discounts = discBy.get(contract.id) ?? [];
+    out.set(
+      contract.id,
+      charges.map((c) => {
+        const newNet = recalcMonth(contract, c, amendments, discounts, settings);
+        const currentNet = sums.get(c.period) ?? 0;
+        return { period: c.period, currentNet, newNet, delta: newNet - currentNet };
+      }),
+    );
+  }
+  return out;
 }
 
 /** O'tgan hisoblangan oylarga ta'sir qiluvchi o'zgarish bormi (amendment/chegirma/terminate javobida) */

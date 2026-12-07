@@ -7,6 +7,8 @@ import { authenticate } from '../../middlewares/authenticate';
 import { authorize, requireAnyPermission, requirePermission } from '../../middlewares/authorize';
 import { tenant } from '../../middlewares/tenant';
 import { validate } from '../../middlewares/validate';
+import { bulkAmendService } from './bulk-amend.service';
+import { bulkContractsService } from './bulk-contracts.service';
 import { cashReportService } from './cash.report';
 import { cashDayDto, cashDayService } from './cashday.service';
 import { chargesService } from './charges.service';
@@ -42,6 +44,10 @@ import { receiptService } from './receipt.service';
 import { studentMonthsService } from './student-months.service';
 import {
   amendmentBody,
+  bulkAmendBody,
+  bulkAmendConfirmBody,
+  bulkCreateBody,
+  bulkCreateConfirmBody,
   cancelBody,
   cashDayCloseBody,
   cashDayListQuery,
@@ -59,6 +65,7 @@ import {
   discountRevokeBody,
   feePlanCreateBody,
   feePlanListQuery,
+  financeClassesQuery,
   feePlanUpdateBody,
   idParams,
   ledgerQuery,
@@ -73,6 +80,7 @@ import {
   terminateBody,
 } from './finance.schema';
 import { recalcService } from './recalc.service';
+import { ClassModel } from '../../models/Class';
 
 /**
  * Moliya (/api/v1/finance). Zanjir: authenticate -> authorize(superadmin, school_admin) -> tenant -> financeGate
@@ -103,6 +111,32 @@ const cashOrReports = guards(requireAnyPermission('finance.cash', 'finance.repor
 const feePlanRead = guards(requireAnyPermission('finance.view', 'finance.manage'));
 // Faqat superadmin (X-School-Id bilan): chegirma yaratish/bekor qilish
 const superOnly: Guards = guards(authorize('superadmin'));
+
+// ---- Sinflar (moliya ekranlari uchun; classes.view ruxsatisiz moliya admini ham ko'radi) ----
+financeRouter.get(
+  '/classes',
+  ...feePlanRead.read,
+  validate({ query: financeClassesQuery }),
+  asyncHandler(async (req, res) => {
+    const q = req.query as { academicYearId?: string };
+    const filter: Record<string, unknown> = { schoolId: sid(req), isArchived: false };
+    if (q.academicYearId) filter.academicYearId = q.academicYearId;
+    const rows = await ClassModel.find(filter)
+      .select('name grade academicYearId')
+      .sort({ grade: 1, name: 1 })
+      .limit(500)
+      .lean();
+    ok(
+      res,
+      rows.map((r) => ({
+        id: String(r._id),
+        name: r.name,
+        grade: r.grade,
+        academicYearId: String(r.academicYearId),
+      })),
+    );
+  }),
+);
 
 // ---- Tariflar ----
 financeRouter.get(
@@ -146,6 +180,39 @@ financeRouter.get(
   asyncHandler(async (req, res) => {
     const { items, meta } = await contractsService.list(sid(req), req.query as never);
     ok(res, items, meta);
+  }),
+);
+// Ommaviy amallar (F3.5): '/contracts/:id' dan OLDIN (bulk/... :id bilan chalkashmasin)
+financeRouter.post(
+  '/contracts/bulk/preview',
+  ...manage.read,
+  validate({ body: bulkCreateBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await bulkContractsService.preview(sid(req), req.body));
+  }),
+);
+financeRouter.post(
+  '/contracts/bulk/confirm',
+  ...manage.write,
+  validate({ body: bulkCreateConfirmBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await bulkContractsService.confirm(getCtx(req), sid(req), req.body));
+  }),
+);
+financeRouter.post(
+  '/contracts/bulk-amend/preview',
+  ...manage.read,
+  validate({ body: bulkAmendBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await bulkAmendService.preview(sid(req), req.body));
+  }),
+);
+financeRouter.post(
+  '/contracts/bulk-amend/confirm',
+  ...manage.write,
+  validate({ body: bulkAmendConfirmBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await bulkAmendService.confirm(getCtx(req), sid(req), req.body));
   }),
 );
 financeRouter.get(

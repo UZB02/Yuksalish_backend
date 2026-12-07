@@ -30,12 +30,17 @@ const routes = (financeRouter.stack as unknown as Layer[])
 type Need = string;
 /** Har endpoint uchun kerakli ruxsat (yangi endpoint qo'shilsa test yiqiladi) */
 const NEED: Record<string, Need> = {
+  'GET /classes': 'view|manage',
   'GET /fee-plans': 'view|manage',
   'POST /fee-plans': 'manage',
   'PATCH /fee-plans/:id': 'manage',
   'GET /contracts': 'view',
   'GET /contracts/:id': 'view',
   'POST /contracts': 'manage',
+  'POST /contracts/bulk/preview': 'manage',
+  'POST /contracts/bulk/confirm': 'manage',
+  'POST /contracts/bulk-amend/preview': 'manage',
+  'POST /contracts/bulk-amend/confirm': 'manage',
   'POST /contracts/:id/activate': 'manage',
   'POST /contracts/:id/terminate': 'manage',
   'POST /contracts/:id/cancel': 'manage',

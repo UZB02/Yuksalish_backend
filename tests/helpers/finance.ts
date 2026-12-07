@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { expect } from 'vitest';
 import { beforeAll, beforeEach } from 'vitest';
+import { BulkOperation } from '../../src/models/BulkOperation';
 import { CashDay } from '../../src/models/CashDay';
 import { Charge } from '../../src/models/Charge';
 import { Contract } from '../../src/models/Contract';
@@ -29,6 +30,7 @@ import {
 } from './index';
 
 export const FIN_MODELS = [
+  BulkOperation,
   CashDay,
   Charge,
   Contract,

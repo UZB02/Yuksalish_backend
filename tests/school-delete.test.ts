@@ -180,6 +180,12 @@ const SEEDERS: Record<string, Seeder> = {
   }),
   financeFeePlans: ({ sid, tag }) => ({ schoolId: sid, name: `fp-${tag}` }),
   financeCounters: ({ sid, tag }) => ({ schoolId: sid, kind: 'contract', key: `k-${tag}` }),
+  financeBulkOperations: ({ sid, tag }) => ({
+    schoolId: sid,
+    kind: 'contracts.create',
+    idempotencyKey: `bk-${tag}`,
+    inputHash: 'h',
+  }),
   financeCashDays: ({ sid, tag }) => ({ schoolId: sid, cashierId: oid(), date: `d-${tag}` }),
   financeFiscalReceipts: ({ sid, tag }) => ({
     schoolId: sid,
