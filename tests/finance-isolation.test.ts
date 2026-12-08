@@ -211,6 +211,18 @@ describe('ikki maktab izolyatsiyasi', () => {
       ['GET /students/:id/balance', `/students/${ids.student}/balance`, {}, false],
       ['GET /students/:id/ledger', `/students/${ids.student}/ledger`, {}, false],
       ['GET /students/:id/months', `/students/${ids.student}/months`, {}, false],
+      [
+        'POST /students/:id/opening-balance',
+        `/students/${ids.student}/opening-balance`,
+        { kind: 'debt', amount: 1000, idempotencyKey: randomUUID() },
+        false,
+      ],
+      [
+        'POST /opening-balances/:id/reverse',
+        `/opening-balances/${ids.entry}/reverse`,
+        { reason: 'begona' },
+        false,
+      ],
     ];
     // Ro'yxatsiz: id/begona hujjat olmaydigan endpointlar (alohida testlarda tekshiriladi)
     const noForeignId = [
@@ -230,6 +242,11 @@ describe('ikki maktab izolyatsiyasi', () => {
       'GET /reports/classes',
       'GET /reports/discounts',
       'GET /debtors/export',
+      // F3.6 import: sessiya/foydalanuvchi/maktab bo'yicha 404 finance-opening testida
+      'GET /opening-balances/template',
+      'POST /opening-balances/import/preview',
+      'POST /opening-balances/import/confirm',
+      'GET /opening-balances/import/:importId/errors',
     ];
     const covered = [...matrix.map((m) => m[0]), ...noForeignId].sort();
     // Yangi endpoint qo'shilsa shu test yiqiladi va matritsaga qo'shishni talab qiladi

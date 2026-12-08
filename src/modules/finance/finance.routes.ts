@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import { Router, type RequestHandler, type Response } from 'express';
 import { asyncHandler } from '../../core/asyncHandler';
 import { getCtx } from '../../core/context';
 import { AppError } from '../../core/errors';
@@ -6,6 +6,7 @@ import { created, ok } from '../../core/response';
 import { authenticate } from '../../middlewares/authenticate';
 import { authorize, requireAnyPermission, requirePermission } from '../../middlewares/authorize';
 import { tenant } from '../../middlewares/tenant';
+import { uploadXlsx } from '../students/students.upload';
 import { validate } from '../../middlewares/validate';
 import { bulkAmendService } from './bulk-amend.service';
 import { bulkContractsService } from './bulk-contracts.service';
@@ -38,6 +39,9 @@ import { financeGate, requireReplicaSet } from './finance.guard';
 import { financeCtx, isSuperadminCtx } from './finance.runtime';
 import { currentPeriod } from './finance.period';
 import { financeReadService } from './finance.read.service';
+import { buildOpeningTemplate } from './opening-import.excel';
+import { openingImportService } from './opening-import.service';
+import { openingService } from './opening.service';
 import { overviewService } from './overview.service';
 import { paymentsService } from './payments.service';
 import { receiptService } from './receipt.service';
@@ -69,6 +73,10 @@ import {
   feePlanUpdateBody,
   idParams,
   ledgerQuery,
+  openingCreateBody,
+  openingImportConfirmBody,
+  openingImportParams,
+  openingReverseBody,
   overviewQuery,
   paymentBody,
   recalcConfirmBody,
@@ -578,5 +586,79 @@ financeRouter.get(
     const q = req.query as never as Parameters<typeof debtorsService.exportRows>[1];
     const { rows, totals } = await debtorsService.exportRows(sid(req), q, EXPORT_ROW_CAP);
     await sendReport(res, fctx(req), 'debtors', q, await debtorsLayout(fctx(req), rows, totals));
+  }),
+);
+
+// ---- Boshlang'ich qoldiq (F3.6): finance.approve; chegaradan katta summa faqat superadmin ----
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const sendXlsx = (res: Response, filename: string, buf: Buffer) => {
+  res.set({
+    'Content-Type': XLSX_MIME,
+    'Content-Disposition': `attachment; filename="${filename}"`,
+    'Content-Length': String(buf.length),
+    'Cache-Control': 'no-store',
+  });
+  res.send(buf);
+};
+financeRouter.post(
+  '/students/:id/opening-balance',
+  ...approve.write,
+  validate({ params: idParams, body: openingCreateBody }),
+  asyncHandler(async (req, res) => {
+    const r = await openingService.create(fctx(req), idOf(req), req.body);
+    ok(
+      res,
+      { ...toLedgerDto(r.entry), balance: r.balance, idempotent: r.idempotent },
+      undefined,
+      r.idempotent ? 200 : 201,
+    );
+  }),
+);
+financeRouter.post(
+  '/opening-balances/:id/reverse',
+  ...approve.write,
+  validate({ params: idParams, body: openingReverseBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, toLedgerDto(await openingService.reverse(fctx(req), idOf(req), req.body.reason)));
+  }),
+);
+financeRouter.get(
+  '/opening-balances/template',
+  ...approve.read,
+  asyncHandler(async (_req, res) => {
+    sendXlsx(res, 'boshlangich-qoldiq-shablon.xlsx', await buildOpeningTemplate());
+  }),
+);
+financeRouter.post(
+  '/opening-balances/import/preview',
+  ...approve.write,
+  uploadXlsx,
+  asyncHandler(async (req, res) => {
+    if (!req.file)
+      throw AppError.validation('Fayl yuklanmagan', [
+        { path: 'file', message: "'file' maydoni majburiy" },
+      ]);
+    ok(res, await openingImportService.preview(getCtx(req), sid(req), req.file));
+  }),
+);
+financeRouter.post(
+  '/opening-balances/import/confirm',
+  ...approve.write,
+  validate({ body: openingImportConfirmBody }),
+  asyncHandler(async (req, res) => {
+    const r = await openingImportService.confirm(getCtx(req), sid(req), req.body);
+    ok(res, r, undefined, r.idempotent ? 200 : 201);
+  }),
+);
+financeRouter.get(
+  '/opening-balances/import/:importId/errors',
+  ...approve.read,
+  validate({ params: openingImportParams }),
+  asyncHandler(async (req, res) => {
+    sendXlsx(
+      res,
+      'boshlangich-qoldiq-xatolar.xlsx',
+      await openingImportService.errorsFile(getCtx(req), sid(req), req.params.importId as string),
+    );
   }),
 );

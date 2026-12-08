@@ -11,6 +11,7 @@ import { StudentBalance } from '../../models/StudentBalance';
 import { User } from '../../models/User';
 import { escapeRegex, isId } from '../../utils/helpers';
 import { baseFor } from './charges.compute';
+import { toLedgerDto } from './finance.dto';
 import { currentPeriod } from './finance.period';
 
 async function assertStudent(schoolId: string, studentId: string) {
@@ -23,12 +24,17 @@ export const financeReadService = {
   /** Qoldiq: musbat = qarz, manfiy = avans. Jurnal bo'lmasa 0 */
   async balance(schoolId: string, studentId: string) {
     await assertStudent(schoolId, studentId);
-    const b = await StudentBalance.findOne({ schoolId, studentId });
+    const [b, opening] = await Promise.all([
+      StudentBalance.findOne({ schoolId, studentId }),
+      // F3.6: faol boshlang'ich qoldiq (o'quvchiga ko'pi bilan bitta)
+      LedgerEntry.findOne({ schoolId, studentId, type: 'opening_balance', reversedById: null }),
+    ]);
     return {
       studentId,
       balance: b?.balance ?? 0,
       lastEntryId: b?.lastEntryId ? String(b.lastEntryId) : null,
       updatedAt: b?.updatedAt ?? null,
+      activeOpening: opening ? toLedgerDto(opening) : null,
     };
   },
 

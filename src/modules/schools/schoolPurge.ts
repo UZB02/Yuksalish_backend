@@ -30,6 +30,7 @@ import { ExamTemplate } from '../../models/ExamTemplate';
 import { ExamTopic } from '../../models/ExamTopic';
 import { ImportSession } from '../../models/ImportSession';
 import { LessonOverride } from '../../models/LessonOverride';
+import { OpeningImportSession } from '../../models/OpeningImportSession';
 import { ParentImportSession } from '../../models/ParentImportSession';
 import { ParentInvite } from '../../models/ParentInvite';
 import { ParentLink } from '../../models/ParentLink';
@@ -161,7 +162,11 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchoolNative('financeLedger', 'Moliya: jurnal yozuvlari', LedgerEntry),
   bySchool('financeBalances', "Moliya: o'quvchi qoldiqlari (kesh)", StudentBalance),
   bySchool('financeDiscounts', 'Moliya: chegirmalar', Discount),
-  bySchoolNative('financeAmendments', "Moliya: shartnoma qo'shimcha kelishuvlari", ContractAmendment),
+  bySchoolNative(
+    'financeAmendments',
+    "Moliya: shartnoma qo'shimcha kelishuvlari",
+    ContractAmendment,
+  ),
   bySchool('financeContracts', 'Moliya: shartnomalar', Contract),
   bySchool('financeFeePlans', 'Moliya: tariflar', FeePlan),
   bySchool('financeCounters', 'Moliya: raqam hisoblagichlari', FinanceCounter),
@@ -172,6 +177,7 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchool('photos', "Rasmlar (o'quvchi/o'qituvchi)", Photo),
   bySchool('importSessions', 'Import sessiyalari', ImportSession),
   bySchool('parentImportSessions', 'Ota-onalar import sessiyalari', ParentImportSession),
+  bySchool('openingImportSessions', "Boshlang'ich qoldiq import sessiyalari", OpeningImportSession),
   // Akademik tuzilma
   bySchool('students', "O'quvchilar", Student),
   bySchool('classes', 'Sinflar', ClassModel),
@@ -217,9 +223,10 @@ export const PURGE_EXEMPT: Record<string, string> = {
   School: "O'chirish ketma-ketligining eng OXIRGI qadami (schools.delete.ts)",
   TelegramBotConfig: "Platforma darajasida yagona hujjat (maktabga bog'lanmagan)",
   BackupSettings: "Zaxira botining platforma sozlamasi (maktabga bog'lanmagan)",
-  BackupRecipient: "Zaxira boti oluvchilari: faqat superadminlar (maktabga bog'lanmagan, purge superadminni o'chirmaydi)",
+  BackupRecipient:
+    "Zaxira boti oluvchilari: faqat superadminlar (maktabga bog'lanmagan, purge superadminni o'chirmaydi)",
   BackupLinkToken: "Zaxira botiga ulash kodlari: faqat superadminlar; TTL bilan o'zi o'chadi",
-  BackupDelivery: "Zaxira yuborish tarixi (platforma darajasida); TTL 180 kun",
+  BackupDelivery: 'Zaxira yuborish tarixi (platforma darajasida); TTL 180 kun',
   Parent:
     "Global ota-ona hisobi (maktabga bog'lanmagan): boshqa maktablardagi farzandlarga ham bog'langan bo'lishi mumkin. Maktabga tegishli ParentLink/ParentInvite o'chiriladi",
   ParentRefreshToken:

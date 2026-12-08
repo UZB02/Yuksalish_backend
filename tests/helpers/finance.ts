@@ -13,6 +13,7 @@ import { FeePlan } from '../../src/models/FeePlan';
 import { FinanceCounter } from '../../src/models/FinanceCounter';
 import { FiscalReceipt } from '../../src/models/FiscalReceipt';
 import { LedgerEntry } from '../../src/models/LedgerEntry';
+import { OpeningImportSession } from '../../src/models/OpeningImportSession';
 import { Setting } from '../../src/models/Setting';
 import { StudentBalance } from '../../src/models/StudentBalance';
 import { clock } from '../../src/utils/clock';
@@ -40,6 +41,7 @@ export const FIN_MODELS = [
   FinanceCounter,
   FiscalReceipt,
   LedgerEntry,
+  OpeningImportSession,
   StudentBalance,
 ];
 

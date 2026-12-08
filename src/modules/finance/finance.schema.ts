@@ -242,3 +242,23 @@ export const debtorsExportQuery = z.object({
   q: z.string().trim().min(1).max(100).optional(),
   includeInactive: boolQuery,
 });
+
+// ---- F3.6: boshlang'ich qoldiq ----
+export const openingCreateBody = z.object({
+  kind: z.enum(['debt', 'advance']),
+  amount: positiveSom,
+  note: z
+    .string()
+    .trim()
+    .max(300)
+    .optional()
+    .transform((v) => (v ? v : null)),
+  idempotencyKey: idemKey,
+});
+export const openingReverseBody = z.object({ reason: text(3, 300) });
+export const openingImportConfirmBody = z.object({
+  importId: objectIdSchema,
+  previewHash,
+  idempotencyKey: idemKey,
+});
+export const openingImportParams = z.object({ importId: objectIdSchema });

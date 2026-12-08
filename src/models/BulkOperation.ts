@@ -1,6 +1,6 @@
 import { HydratedDocument, Schema, Types, model } from 'mongoose';
 
-export const BULK_KINDS = ['contracts.create', 'contracts.amend'] as const;
+export const BULK_KINDS = ['contracts.create', 'contracts.amend', 'opening.import'] as const;
 export type BulkKind = (typeof BULK_KINDS)[number];
 
 /**

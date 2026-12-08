@@ -131,6 +131,13 @@ const SEEDERS: Record<string, Seeder> = {
   }),
   importSessions: ({ sid }) => ({ schoolId: sid, userId: oid(), expiresAt: FUTURE }),
   parentImportSessions: ({ sid }) => ({ schoolId: sid, userId: oid(), expiresAt: FUTURE }),
+  openingImportSessions: ({ sid }) => ({
+    schoolId: sid,
+    userId: oid(),
+    fileHash: 'h',
+    previewHash: 'p',
+    expiresAt: FUTURE,
+  }),
   students: ({ sid, tag }) => ({ schoolId: sid, fullName: `S ${tag}`, classId: oid() }),
   classes: ({ sid, tag }) => ({ schoolId: sid, academicYearId: oid(), name: `C-${tag}` }),
   academicYears: ({ sid, tag }) => ({ schoolId: sid, name: `Y-${tag}`, isActive: false }),

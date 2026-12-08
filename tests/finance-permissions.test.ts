@@ -71,6 +71,13 @@ const NEED: Record<string, Need> = {
   'GET /reports/classes': 'reports',
   'GET /reports/discounts': 'reports',
   'GET /debtors/export': 'reports',
+  // F3.6 boshlang'ich qoldiq
+  'POST /students/:id/opening-balance': 'approve',
+  'POST /opening-balances/:id/reverse': 'approve',
+  'GET /opening-balances/template': 'approve',
+  'POST /opening-balances/import/preview': 'approve',
+  'POST /opening-balances/import/confirm': 'approve',
+  'GET /opening-balances/import/:importId/errors': 'approve',
 };
 const allows = (need: Need, perm: string) => need.split('|').includes(perm);
 
