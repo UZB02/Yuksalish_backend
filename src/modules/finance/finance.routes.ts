@@ -42,6 +42,7 @@ import { financeReadService } from './finance.read.service';
 import { buildOpeningTemplate } from './opening-import.excel';
 import { openingImportService } from './opening-import.service';
 import { openingService } from './opening.service';
+import { networkService } from './network.service';
 import { overviewService } from './overview.service';
 import { paymentsService } from './payments.service';
 import { receiptService } from './receipt.service';
@@ -61,6 +62,7 @@ import {
   debtorsQuery,
   discountsReportQuery,
   monthlyReportQuery,
+  networkQuery,
   contractCreateBody,
   contractListQuery,
   dailyReportQuery,
@@ -119,6 +121,16 @@ const cashOrReports = guards(requireAnyPermission('finance.cash', 'finance.repor
 const feePlanRead = guards(requireAnyPermission('finance.view', 'finance.manage'));
 // Faqat superadmin (X-School-Id bilan): chegirma yaratish/bekor qilish
 const superOnly: Guards = guards(authorize('superadmin'));
+
+// ---- Tarmoq (F3b): barcha maktablar moliyasi, faqat o'qish. tenant/financeGate YO'Q, X-School-Id e'tiborga olinmaydi ----
+financeRouter.get(
+  '/network',
+  authorize('superadmin'),
+  validate({ query: networkQuery }),
+  asyncHandler(async (req, res) => {
+    ok(res, await networkService.report(req.query as never));
+  }),
+);
 
 // ---- Sinflar (moliya ekranlari uchun; classes.view ruxsatisiz moliya admini ham ko'radi) ----
 financeRouter.get(

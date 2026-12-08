@@ -50,6 +50,33 @@ export interface FinanceOverview {
   }[];
 }
 
+export interface FinancePosition {
+  debt: number;
+  debtorsCount: number;
+  overdue: number;
+  advance: number;
+  advanceCount: number;
+}
+
+/** Bugungi holat: qarz/muddati o'tgan (nofaol o'quvchilar ham) va avans. Overview va tarmoq hisoboti SHU funksiyadan foydalanadi */
+export async function financePosition(schoolId: string): Promise<FinancePosition> {
+  const schId = new Types.ObjectId(schoolId);
+  const [debtors, adv] = await Promise.all([
+    computeDebtors(schoolId, { includeInactive: true }),
+    StudentBalance.aggregate<{ s: number; n: number }>([
+      { $match: { schoolId: schId, balance: { $lt: 0 } } },
+      { $group: { _id: null, s: { $sum: { $multiply: ['$balance', -1] } }, n: { $sum: 1 } } },
+    ]),
+  ]);
+  return {
+    debt: debtors.reduce((t, d) => t + d.balance, 0),
+    debtorsCount: debtors.length,
+    overdue: debtors.reduce((t, d) => t + d.overdue, 0),
+    advance: adv[0]?.s ?? 0,
+    advanceCount: adv[0]?.n ?? 0,
+  };
+}
+
 export const overviewService = {
   async overview(schoolId: string, academicYearId?: string): Promise<FinanceOverview> {
     if (academicYearId !== undefined && !isId(academicYearId))
@@ -67,13 +94,9 @@ export const overviewService = {
     );
     const inYear = new Set(periods);
 
-    const [{ a, b }, debtors, adv, activeContracts, recentRows] = await Promise.all([
+    const [{ a, b }, position, activeContracts, recentRows] = await Promise.all([
       loadLedgerGroups(schId),
-      computeDebtors(schoolId, { includeInactive: true }),
-      StudentBalance.aggregate<{ s: number; n: number }>([
-        { $match: { schoolId: schId, balance: { $lt: 0 } } },
-        { $group: { _id: null, s: { $sum: { $multiply: ['$balance', -1] } }, n: { $sum: 1 } } },
-      ]),
+      financePosition(schoolId),
       Contract.countDocuments({ schoolId: schId, status: 'active', academicYearId: year._id }),
       LedgerEntry.find({ schoolId: schId, type: { $ne: 'charge' } })
         .sort({ createdAt: -1, _id: -1 })
@@ -137,11 +160,7 @@ export const overviewService = {
       months,
       current,
       totals: {
-        debt: debtors.reduce((t, d) => t + d.balance, 0),
-        debtorsCount: debtors.length,
-        overdue: debtors.reduce((t, d) => t + d.overdue, 0),
-        advance: adv[0]?.s ?? 0,
-        advanceCount: adv[0]?.n ?? 0,
+        ...position,
         activeContracts,
         yearCharged,
         yearCollected,

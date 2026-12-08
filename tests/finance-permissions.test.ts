@@ -23,7 +23,8 @@ interface Layer {
   route?: { path: string; methods: Record<string, boolean> };
 }
 const routes = (financeRouter.stack as unknown as Layer[])
-  .filter((l) => l.route)
+  // /network: tenant/financeGate'siz, faqat superadmin; alohida tests/finance-network.test.ts da
+  .filter((l) => l.route && l.route.path !== '/network')
   .flatMap((l) => Object.keys(l.route!.methods).map((m) => `${m.toUpperCase()} ${l.route!.path}`));
 
 /** 'a|b' = a yoki b ruxsati yetadi; 'super' = faqat superadmin */

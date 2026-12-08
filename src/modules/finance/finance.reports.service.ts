@@ -45,7 +45,7 @@ export async function resolveYear(schoolId: string, academicYearId?: string): Pr
   };
 }
 
-const rate = (paid: number, charged: number): number | null =>
+export const rate = (paid: number, charged: number): number | null =>
   charged > 0 ? Math.round((Math.min(Math.max(paid, 0), charged) / charged) * 100) : null;
 
 // ---------- Oylik ----------

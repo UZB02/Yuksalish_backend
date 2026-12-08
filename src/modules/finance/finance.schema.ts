@@ -217,6 +217,12 @@ export const debtorsQuery = z.object({
   ...paginationQuery,
 });
 
+/** Tarmoq (superadmin): oraliq/davr bog'liqliklari servisda (defolt o'quv yiliga bog'liq) tekshiriladi */
+export const networkQuery = z.object({
+  period: periodSchema.optional(),
+  from: periodSchema.optional(),
+  to: periodSchema.optional(),
+});
 export const overviewQuery = z.object({ academicYearId: objectIdSchema.optional() });
 
 // ---- F3.4: hisobotlar ----
