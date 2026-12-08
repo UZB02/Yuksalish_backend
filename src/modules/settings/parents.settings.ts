@@ -26,6 +26,8 @@ export interface ParentsSettings {
   showConductTeacher: boolean;
   showHomeroomPhone: boolean;
   showPhoto: boolean;
+  /** Moliya bo'limi (qoldiq, to'lovlar, kvitansiya); standart o'chiq, faqat superadmin yoqadi. `finance.enabled` ham kerak */
+  showFinance: boolean;
   /** O'quvchi ketgan/bitirgan bo'lsa: 'close' = ko'rinmaydi, 'keep' = ko'rinadi */
   afterLeave: 'close' | 'keep';
   showPastYears: boolean;
@@ -60,6 +62,7 @@ export const PARENTS_DEFAULTS: ParentsSettings = {
   showConductTeacher: false,
   showHomeroomPhone: true,
   showPhoto: true,
+  showFinance: false,
   afterLeave: 'close',
   showPastYears: false,
   gradeNotify: 'digest',
@@ -84,6 +87,7 @@ export const parentsValuesSchema = z.object({
   showConductTeacher: z.boolean().optional(),
   showHomeroomPhone: z.boolean().optional(),
   showPhoto: z.boolean().optional(),
+  showFinance: z.boolean().optional(),
   afterLeave: z.enum(['close', 'keep']).optional(),
   showPastYears: z.boolean().optional(),
   gradeNotify: z.enum(GRADE_NOTIFY_MODES).optional(),

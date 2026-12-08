@@ -31,6 +31,12 @@ import {
   toTimetableWeekDto,
 } from './parent.dto';
 import { examDetail, examsList } from './parent.exams.service';
+import {
+  financeOverview,
+  financePayments,
+  financeReceiptPdf,
+  requireFinance,
+} from './parent.finance.service';
 import { gradesBySubject, gradesOverview } from './parent.grades.service';
 import { dateParamSchema, monthSchema, periodSchema } from './parent.period';
 import { ratingOverview } from './parent.rating.service';
@@ -45,6 +51,7 @@ import {
 } from './parent.timetable.service';
 import { todayTashkent } from '../../utils/clock';
 import { objectIdSchema } from '../../core/validators';
+import { paginationQuery } from '../../core/pagination';
 
 /**
  * /api/v1/parent/*: ota-ona kabineti. `authenticateParent` ROUTER DARAJASIDA: ichida ochiq yo'l yo'q
@@ -213,6 +220,52 @@ parentRouter.get(
   '/children/:linkId/homeroom',
   asyncHandler(async (req, res) => {
     ok(res, { homeroom: toHomeroomDto(await homeroomInfo(await resolve(req))) });
+  }),
+);
+
+// ---------- Moliya (faqat o'qish): parents.showFinance + finance.enabled, aks holda 404 ----------
+
+const financeChild = async (req: Request) => {
+  const child = await resolve(req);
+  await requireFinance(child);
+  return child;
+};
+
+parentRouter.get(
+  '/children/:linkId/finance',
+  asyncHandler(async (req, res) => {
+    ok(res, await financeOverview(await financeChild(req)));
+  }),
+);
+
+parentRouter.get(
+  '/children/:linkId/finance/payments',
+  validate({
+    query: z.object({
+      page: paginationQuery.page,
+      limit: z.coerce.number().int().min(1).max(50).default(20),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const q = req.query as unknown as { page: number; limit: number };
+    const { items, meta } = await financePayments(await financeChild(req), q);
+    ok(res, { items }, meta);
+  }),
+);
+
+parentRouter.get(
+  '/children/:linkId/finance/receipts/:entryId',
+  asyncHandler(async (req, res) => {
+    const { buf, filename } = await financeReceiptPdf(
+      await financeChild(req),
+      String(req.params.entryId),
+    );
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'no-store',
+    });
+    res.status(200).end(buf);
   }),
 );
 

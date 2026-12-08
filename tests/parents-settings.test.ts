@@ -19,6 +19,7 @@ const DEFAULTS = {
   showConductTeacher: false,
   showHomeroomPhone: true,
   showPhoto: true,
+  showFinance: false,
   afterLeave: 'close',
   showPastYears: false,
   gradeNotify: 'digest',
@@ -88,7 +89,11 @@ describe("settings 'parents'", () => {
       afterLeave: 'close',
     });
     // Saqlangan qiymatda ham to'ldirilgan (normalize)
-    expect(r1.body.data.override.absenceNotify).toEqual({ mode: 'end_of_day', delayMinutes: 15, endOfDayTime: '15:00' });
+    expect(r1.body.data.override.absenceNotify).toEqual({
+      mode: 'end_of_day',
+      delayMinutes: 15,
+      endOfDayTime: '15:00',
+    });
 
     // Global yozuv ham faqat superadmin; override bor maktabga ta'sir qilmaydi
     const g = await put({ afterLeave: 'keep' }, { scope: 'global' });
@@ -105,8 +110,12 @@ describe("settings 'parents'", () => {
         .send({ scope: 'school', schoolId: school.id, values });
     expect((await put({ absenceNotify: { mode: 'sometimes' } })).status).toBe(400);
     expect((await put({ absenceNotify: { mode: 'delayed', delayMinutes: -1 } })).status).toBe(400);
-    expect((await put({ absenceNotify: { mode: 'end_of_day', endOfDayTime: '25:00' } })).status).toBe(400);
-    expect((await put({ absenceNotify: { mode: 'end_of_day', endOfDayTime: '1d:dd' } })).status).toBe(400);
+    expect(
+      (await put({ absenceNotify: { mode: 'end_of_day', endOfDayTime: '25:00' } })).status,
+    ).toBe(400);
+    expect(
+      (await put({ absenceNotify: { mode: 'end_of_day', endOfDayTime: '1d:dd' } })).status,
+    ).toBe(400);
     expect((await put({ afterLeave: 'forever' })).status).toBe(400);
     expect((await put({ enabled: 'yes' })).status).toBe(400);
   });

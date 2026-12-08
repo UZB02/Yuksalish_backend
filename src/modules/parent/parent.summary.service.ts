@@ -8,6 +8,7 @@ import {
   toTodayGradesDto,
   toTomorrowDto,
 } from './parent.dto';
+import { financeBrief, financeOverview, financeVisible } from './parent.finance.service';
 import { currentGradesSummary, todayGrades } from './parent.grades.service';
 import { loadYears, mondayOf, monthWindow } from './parent.period';
 import { addDaysStr } from '../../utils/clock';
@@ -38,7 +39,9 @@ export async function childSummary(child: ResolvedChild) {
   const weekFrom = mondayOf(today);
   const weekTo = addDaysStr(weekFrom, 5);
 
-  const [grades, todayGr, attToday, attMonth, attWeek, conduct, rating, tomorrow] =
+  const withFinance = await financeVisible(child).catch(() => false);
+
+  const [grades, todayGr, attToday, attMonth, attWeek, conduct, rating, tomorrow, finance] =
     await Promise.all([
       s.showGrades ? safe(() => currentGradesSummary(child)) : null,
       s.showGrades ? todayGrades(child, today) : null,
@@ -57,6 +60,7 @@ export async function childSummary(child: ResolvedChild) {
       s.showConduct ? conductRange(child, { from: today, to: today }) : null,
       s.showRating ? safe(() => currentRating(child)) : null,
       s.showTimetable && !child.dataUntil ? tomorrowChanges(child, real) : null,
+      withFinance ? safe(async () => financeBrief(await financeOverview(child))) : null,
     ]);
 
   return {
@@ -102,5 +106,7 @@ export async function childSummary(child: ResolvedChild) {
         }
       : {}),
     ...(s.showTimetable && tomorrow ? { tomorrow: toTomorrowDto(tomorrow) } : {}),
+    // Moliya o'chiq bo'lsa kalit umuman yo'q; xato bo'lsa null (bosh sahifa yiqilmaydi)
+    ...(withFinance ? { finance } : {}),
   };
 }

@@ -9,7 +9,13 @@ interface Layer {
 
 /** Routerdan avtomatik: `/children/:linkId/...` ostidagi barcha GET yo'llar (yangi yo'l qo'shilsa ham qamraladi) */
 export const childRoutes: string[] = (parentRouter.stack as unknown as Layer[])
-  .filter((l) => l.route?.methods.get && l.route.path.startsWith('/children/:linkId'))
+  .filter(
+    (l) =>
+      l.route?.methods.get &&
+      l.route.path.startsWith('/children/:linkId') &&
+      // Moliya yo'llari sozlama yoqilmaguncha 404: ularni tests/parent-finance.test.ts tekshiradi
+      !l.route.path.includes('/finance'),
+  )
   .map((l) => (l.route as NonNullable<Layer['route']>).path);
 
 /** Yo'l shablonini to'ldiradi; noma'lum parametr bo'lsa xato (yangi parametr kiritilsa test eslatadi) */
