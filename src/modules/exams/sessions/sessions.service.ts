@@ -10,6 +10,7 @@ import { AcademicYear } from '../../../models/AcademicYear';
 import { ClassModel } from '../../../models/Class';
 import { ClassSubject } from '../../../models/ClassSubject';
 import { ExamAttempt } from '../../../models/ExamAttempt';
+import { ExamAttemptArchive } from '../../../models/ExamAttemptArchive';
 import { ExamCandidate } from '../../../models/ExamCandidate';
 import { ExamJoinGuard } from '../../../models/ExamJoinGuard';
 import { ExamTopic } from '../../../models/ExamTopic';
@@ -331,6 +332,8 @@ const participantDto = (p: ISessionParticipant) => ({
   hasCode: !!p.codeEnc,
   fullTimeGranted: p.fullTimeGranted,
   extraMinutes: p.extraMinutes,
+  /** Qayta ruxsatlar soni (tarixning o'zi ro'yxatda chiqmaydi) */
+  retakes: p.retakes?.length ?? 0,
 });
 
 async function refs(docs: ExamSessionDoc[]) {
@@ -442,6 +445,8 @@ function flags(s: ExamSessionDoc, scope: ExamScope, actor: Actor, isSuper: boole
       ['draft', 'pending_approval', 'scheduled', 'open'].includes(s.status),
     canReopen:
       (scope.all || isSupervisor(s, actor) || isCreator(s, actor)) && s.status === 'closed',
+    /** Topshirgan/to'xtatilgan ishtirokchiga qayta ruxsat: ma'muriyat, yaratuvchi, nazoratchi; faqat ochiq imtihonda */
+    canRetake: (scope.all || isSupervisor(s, actor) || isCreator(s, actor)) && s.status === 'open',
     canExtend: (scope.all || isSupervisor(s, actor) || isCreator(s, actor)) && s.status === 'open',
     /** Jonli kuzatuv (E5): ma'muriyat, yaratuvchi va nazoratchilar; amallar (ogohlantirish/to'xtatish) faqat ochiq imtihonda */
     canMonitor:
@@ -721,13 +726,15 @@ function assertBlockTargets(s: ExamSessionDoc, confirmShort: boolean) {
 export async function recomputeDeadlines(s: ExamSessionDoc, extendMinutes = 0): Promise<void> {
   const perBlock = timingModeOf(s) === 'per_block';
   const attempts = await ExamAttempt.find({ sessionId: s._id, status: 'in_progress' }).select(
-    'participantKey startedAt blockState blockIndex',
+    'participantKey startedAt blockState blockIndex retakeUntil',
   );
   const ops = [];
   for (const a of attempts) {
     const p = s.participants.find((x) => x.key === a.participantKey);
     if (!p || !a.startedAt) continue;
-    const hard = participantDeadline(s, p, a.startedAt);
+    let hard = participantDeadline(s, p, a.startedAt);
+    // Qayta ruxsat (continue) bergan muddat sessiya vaqti o'zgarganda qisqarmaydi
+    if (a.retakeUntil && a.retakeUntil.getTime() > hard.getTime()) hard = a.retakeUntil;
     if (perBlock && a.blockState?.length) {
       const idx = a.blockIndex ?? 0;
       const st = (
@@ -1394,6 +1401,7 @@ export const sessionsService = {
       attempts,
     });
     await ExamAttempt.deleteMany({ sessionId, schoolId });
+    await ExamAttemptArchive.deleteMany({ sessionId, schoolId });
     await dropEntryCodes(sessionId);
     await TelegramOutbox.deleteMany({ dedupeKey: new RegExp(`^exam:${String(sessionId)}:`) });
     if (code) {

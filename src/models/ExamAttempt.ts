@@ -152,6 +152,8 @@ export interface IExamAttempt {
   manual: IManualGrade[];
   score: IAttemptScore | null;
   scoredAt: Date | null;
+  /** Qayta ruxsat (continue): shu paytgacha deadline qisqartirilmaydi (sessiya vaqti o'zgarsa ham). Eski urinishlarda yo'q */
+  retakeUntil?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -195,6 +197,7 @@ const schema = new Schema<IExamAttempt>(
     manual: { type: [Schema.Types.Mixed] as never, default: [] },
     score: { type: Schema.Types.Mixed, default: null },
     scoredAt: { type: Date, default: null },
+    retakeUntil: { type: Date, default: null },
   },
   { timestamps: true },
 );

@@ -26,6 +26,7 @@ import {
   sessionsService,
   submitBody,
 } from './sessions.service';
+import { retakeBody, retakeService } from './sessions.retake';
 import { renderPinSheet } from './sessions.pdf';
 import { liveService, terminateBody, warnBody } from './sessions.live';
 import {
@@ -309,6 +310,22 @@ sessionsRouter.post(
         sid(req),
         String(req.params.id),
         String(req.params.key),
+      ),
+    );
+  }),
+);
+sessionsRouter.post(
+  '/sessions/:id/participants/:key/retake',
+  validate({ params: keyParams, body: retakeBody }),
+  asyncHandler(async (req, res) => {
+    ok(
+      res,
+      await retakeService.retake(
+        getCtx(req),
+        sid(req),
+        String(req.params.id),
+        String(req.params.key),
+        req.body,
       ),
     );
   }),

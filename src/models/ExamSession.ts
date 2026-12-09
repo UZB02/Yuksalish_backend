@@ -27,6 +27,17 @@ export type ResultsMode = (typeof RESULTS_MODES)[number];
 export const PARTICIPANT_KINDS = ['student', 'guest', 'candidate'] as const;
 export type ParticipantKind = (typeof PARTICIPANT_KINDS)[number];
 
+/** Qayta ruxsat tarixi (topshirgan/to'xtatilgan ishtirokchiga): har yozuv alohida amal */
+export interface IParticipantRetake {
+  at: Date;
+  by: string;
+  byName: string;
+  mode: 'continue' | 'restart';
+  reason: string;
+  /** Amal paytidagi oldingi urinish bali (hisoblanmagan bo'lsa null) */
+  prevScore: { earned: number; max: number } | null;
+}
+
 export interface ISessionParticipant {
   /** Sessiya ichida noyob tasodifiy kalit (E4 da urinish kaliti) */
   key: string;
@@ -48,6 +59,8 @@ export interface ISessionParticipant {
   extraMinutes: number;
   /** Nazoratchi boshqa qurilmadan qayta kirishga ruxsat berdi (bir martalik) */
   allowReentry: boolean;
+  /** Qayta ruxsatlar tarixi (ixtiyoriy: eski hujjatlarda yo'q = []) */
+  retakes?: IParticipantRetake[];
   addedAt: Date;
 }
 
@@ -143,6 +156,7 @@ const participantSchema = new Schema<ISessionParticipant>(
     fullTimeGranted: { type: Boolean, default: false },
     extraMinutes: { type: Number, default: 0 },
     allowReentry: { type: Boolean, default: false },
+    retakes: { type: [Schema.Types.Mixed] as never, default: [] },
     addedAt: { type: Date, default: () => new Date() },
   },
   { _id: false },

@@ -22,6 +22,7 @@ import { ExamAsset } from '../../models/ExamAsset';
 import { ExamFile } from '../../models/ExamFile';
 import { removeBytes } from '../exams/filetest/filetest.storage';
 import { ExamAttempt } from '../../models/ExamAttempt';
+import { ExamAttemptArchive } from '../../models/ExamAttemptArchive';
 import { ExamEntryCode } from '../../models/ExamEntryCode';
 import { ExamCandidate } from '../../models/ExamCandidate';
 import { ExamImportSession } from '../../models/ExamImportSession';
@@ -134,6 +135,11 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   },
   bySchool('examImportSessions', 'Imtihon import sessiyalari', ExamImportSession),
   bySchool('examAttempts', 'Imtihon urinishlari (javoblar, hodisalar)', ExamAttempt),
+  bySchool(
+    'examAttemptArchives',
+    'Qayta boshlatilgan imtihon urinishlari arxivi',
+    ExamAttemptArchive,
+  ),
   bySchool('examEntryCodes', 'Imtihon shaxsiy kirish kodlari', ExamEntryCode),
   bySchool('examSessions', 'Imtihon sessiyalari (PIN, savollar nusxasi)', ExamSession),
   bySchool('examTemplates', 'Imtihon shablonlari', ExamTemplate),

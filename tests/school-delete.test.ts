@@ -65,6 +65,15 @@ const SEEDERS: Record<string, Seeder> = {
     tokenExpiresAt: FUTURE,
     deviceId: 'device-12345',
   }),
+  examAttemptArchives: ({ sid, tag }) => ({
+    schoolId: sid,
+    sessionId: oid(),
+    participantKey: `k-${tag}`,
+    archivedAt: new Date(),
+    archivedBy: 'u',
+    reason: 'test',
+    mode: 'restart',
+  }),
   examEntryCodes: ({ sid, tag }) => ({
     schoolId: sid,
     sessionId: oid(),

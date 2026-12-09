@@ -735,7 +735,14 @@ export const examClientService = {
     });
     const finished =
       !!attempt && (attempt.status === 'submitted' || attempt.status === 'auto_submitted');
-    if (!finished && !canEnter(session, participant, now)) {
+    // Qayta ruxsat (continue) berilgan urinish: umumiy oyna tugagan bo'lsa ham deadline gacha kira oladi
+    const retakeOpen =
+      !!attempt &&
+      attempt.status === 'in_progress' &&
+      !!attempt.retakeUntil &&
+      !!attempt.deadline &&
+      attempt.deadline.getTime() > now.getTime();
+    if (!finished && !retakeOpen && !canEnter(session, participant, now)) {
       // Kod+PIN jufti to'g'ri bo'lgandan keyingina (kod/PIN noto'g'ri bo'lsa umumiy xato)
       throw AppError.conflict(
         now < session.scheduledStart

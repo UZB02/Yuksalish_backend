@@ -45,6 +45,7 @@ import { Photo } from '../../src/models/Photo';
 import { ExamImportSession } from '../../src/models/ExamImportSession';
 import { ExamTopic } from '../../src/models/ExamTopic';
 import { ExamAttempt } from '../../src/models/ExamAttempt';
+import { ExamAttemptArchive } from '../../src/models/ExamAttemptArchive';
 import { ExamCandidate } from '../../src/models/ExamCandidate';
 import { ExamJoinGuard } from '../../src/models/ExamJoinGuard';
 import { ExamSession } from '../../src/models/ExamSession';
@@ -98,6 +99,7 @@ const ALL_MODELS: { init(): Promise<unknown>; deleteMany(f: object): PromiseLike
   ExamSession,
   ExamCandidate,
   ExamAttempt,
+  ExamAttemptArchive,
   ExamJoinGuard,
   ExamAsset,
   ExamFile,
