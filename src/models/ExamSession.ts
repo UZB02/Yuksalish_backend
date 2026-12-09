@@ -91,6 +91,11 @@ export interface IExamSession {
   scheduledStart: Date;
   /** per_block rejimida: bloklar davomiyliklari yig'indisi (server hisoblaydi) */
   durationMin: number;
+  /**
+   * Umumiy tugashni qo'lda belgilash (faqat qayta ochishda): bo'lsa commonEnd = endsAt, aks holda
+   * scheduledStart + durationMin. `durationMin` imtihon uzunligi (to'liq vaqtli o'quvchi taymeri) bo'lib qoladi.
+   */
+  endsAt?: Date | null;
   status: SessionStatus;
   /** 6 xonali kod: faqat scheduled/open da (codeActive) maktab ichida noyob */
   code: string | null;
@@ -174,6 +179,7 @@ const schema = new Schema<IExamSession>(
     period: { type: Schema.Types.Mixed, default: null },
     scheduledStart: { type: Date, required: true },
     durationMin: { type: Number, required: true },
+    endsAt: { type: Date, default: null },
     status: { type: String, enum: SESSION_STATUSES, default: 'draft' },
     code: { type: String, default: null },
     codeActive: { type: Boolean, default: false },

@@ -320,6 +320,7 @@ const LITE_FIELDS = {
   subjectId: 1,
   scheduledStart: 1,
   durationMin: 1,
+  endsAt: 1,
   status: 1,
   code: 1,
   codeActive: 1,

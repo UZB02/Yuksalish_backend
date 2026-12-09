@@ -1227,7 +1227,10 @@ export const sessionsService = {
       }
     }
     if (body.title !== undefined) s.title = cleanText(body.title);
-    if (body.scheduledStart !== undefined) s.scheduledStart = body.scheduledStart;
+    if (body.scheduledStart !== undefined) {
+      s.scheduledStart = body.scheduledStart;
+      s.endsAt = null;
+    }
     const prevBlocks = normalizeBlocks(s);
     const prevDeadline = s.contribDeadline;
     const hadBlocks = !prevBlocks[0]!.legacy;
@@ -1300,6 +1303,7 @@ export const sessionsService = {
       s.durationMin = sumBlockDurations(normalizeBlocks(s));
     } else if (body.durationMin !== undefined) {
       s.durationMin = body.durationMin;
+      s.endsAt = null;
     }
     if (body.shuffleQuestions !== undefined) s.shuffleQuestions = body.shuffleQuestions;
     if (body.shuffleOptions !== undefined) s.shuffleOptions = body.shuffleOptions;
@@ -2105,15 +2109,22 @@ export const sessionsService = {
         { path: 'newEnd', message: 'Kelajakdagi vaqtni tanlang' },
       ]);
     }
-    const durationMin = Math.ceil((body.newEnd.getTime() - s.scheduledStart.getTime()) / 60_000);
-    if (durationMin < 5 || durationMin > MAX_DURATION_MIN) {
-      throw AppError.validation('Davomiylik noto‘g‘ri', [
+    // Yangi tugash hozirdan 24 soatdan oshmasin va boshlanishdan kamida 5 daqiqa keyin bo'lsin.
+    // durationMin (imtihon uzunligi) o'zgarmaydi: to'liq vaqtli o'quvchi taymeri unga tayanadi.
+    if (body.newEnd.getTime() - now.getTime() > MAX_DURATION_MIN * 60_000) {
+      throw AppError.validation('Yangi tugash hozirdan 24 soat ichida bo‘lishi kerak', [
         {
           path: 'newEnd',
-          message: `Boshlanishdan 5 daqiqa..${MAX_DURATION_MIN / 60} soat oralig'ida bo'lishi kerak`,
+          message: `Hozirdan ${MAX_DURATION_MIN / 60} soatdan keyingi vaqt bo'lmaydi`,
         },
       ]);
     }
+    if (body.newEnd.getTime() - s.scheduledStart.getTime() < 5 * 60_000) {
+      throw AppError.validation('Davomiylik noto‘g‘ri', [
+        { path: 'newEnd', message: 'Boshlanishdan kamida 5 daqiqa keyin bo‘lishi kerak' },
+      ]);
+    }
+    const prevEnd = commonEnd(s);
     const oldCode = s.code;
     let code = oldCode as string;
     let opened = false;
@@ -2126,7 +2137,7 @@ export const sessionsService = {
               status: 'open',
               openedAt: now,
               closedAt: null,
-              durationMin,
+              endsAt: body.newEnd,
               code,
               codeActive: true,
             },
@@ -2148,9 +2159,10 @@ export const sessionsService = {
       schoolId,
       'exam.session.reopen',
       s.id,
-      { status: 'closed' },
+      { status: 'closed', endsAt: prevEnd },
       {
         status: 'open',
+        endsAt: body.newEnd,
         reason: body.reason,
         newEnd: body.newEnd,
         codeChanged: code !== oldCode,
@@ -2177,8 +2189,22 @@ export const sessionsService = {
     const before = s.durationMin;
     const r = await ExamSession.findOneAndUpdate(
       { _id: s._id, status: 'open' },
-      { $inc: { durationMin: body.minutes } },
-      { returnDocument: 'after' },
+      // Bitta atomik yangilash: durationMin +N; qayta ochilgan (endsAt bor) bo'lsa endsAt ham +N
+      [
+        {
+          $set: {
+            durationMin: { $add: ['$durationMin', body.minutes] },
+            endsAt: {
+              $cond: [
+                { $eq: [{ $ifNull: ['$endsAt', null] }, null] },
+                '$$REMOVE',
+                { $add: ['$endsAt', body.minutes * 60_000] },
+              ],
+            },
+          },
+        },
+      ],
+      { returnDocument: 'after', updatePipeline: true },
     );
     if (!r) throw AppError.conflict('Imtihon holati o‘zgargan, sahifani yangilang');
     await recomputeDeadlines(r, body.minutes);

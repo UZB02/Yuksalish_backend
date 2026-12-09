@@ -2,7 +2,7 @@ import type { ISessionParticipant } from '../../../models/ExamSession';
 
 /**
  * Vaqt qoidalari (E4 da exam-client ham shularni ishlatadi; E3 da testlangan):
- *  - umumiy tugash = scheduledStart + durationMin;
+ *  - umumiy tugash = endsAt (qayta ochilgan bo'lsa) yoki scheduledStart + durationMin;
  *  - odatda kechikkan o'quvchi faqat QOLGAN vaqtni oladi: deadline = umumiy tugash (+ extraMinutes);
  *  - superadmin yoki sessiya nazoratchisi `fullTimeGranted` bersa: deadline = o'quvchi boshlagan vaqt + davomiylik
  *    (+ extraMinutes) va u umumiy tugashdan keyin ham kira oladi;
@@ -11,13 +11,17 @@ import type { ISessionParticipant } from '../../../models/ExamSession';
 interface TimingSession {
   scheduledStart: Date;
   durationMin: number;
+  /** Umumiy tugashni qayta belgilash (reopen); yo'q/null bo'lsa scheduledStart + durationMin */
+  endsAt?: Date | null;
 }
 type TimingParticipant = Pick<ISessionParticipant, 'fullTimeGranted' | 'extraMinutes'>;
 
 const MIN = 60_000;
 
 export const commonEnd = (s: TimingSession): Date =>
-  new Date(s.scheduledStart.getTime() + s.durationMin * MIN);
+  s.endsAt
+    ? new Date(s.endsAt.getTime())
+    : new Date(s.scheduledStart.getTime() + s.durationMin * MIN);
 
 export function canEnter(s: TimingSession, p: TimingParticipant, now: Date): boolean {
   if (now < s.scheduledStart) return false;

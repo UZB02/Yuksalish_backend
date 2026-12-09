@@ -75,7 +75,15 @@ export async function autoCloseSessions(now: Date): Promise<number> {
     status: 'open',
     isDeleted: { $ne: true },
     $expr: {
-      $lt: [{ $add: ['$scheduledStart', { $multiply: ['$durationMin', 60_000] }] }, now],
+      $lt: [
+        {
+          $ifNull: [
+            '$endsAt',
+            { $add: ['$scheduledStart', { $multiply: ['$durationMin', 60_000] }] },
+          ],
+        },
+        now,
+      ],
     },
   });
   let closed = 0;

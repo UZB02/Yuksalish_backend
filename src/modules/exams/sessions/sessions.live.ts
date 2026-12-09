@@ -10,6 +10,7 @@ import { ensureScored } from '../../exam-client/exam-client.service';
 import { normalizeBlocks, timingModeOf } from '../blocks/blocks.core';
 import { resolveExamScope, type ExamScope } from '../exams.scope';
 import { audit, findSession, isCreator, isSupervisor } from './sessions.service';
+import { commonEnd } from './timing';
 import { isId } from '../../../utils/helpers';
 
 /**
@@ -52,6 +53,7 @@ interface LiveSession {
   timingMode?: string | null;
   scheduledStart: Date;
   durationMin: number;
+  endsAt?: Date | null;
   createdBy: unknown;
   supervisorIds: unknown[];
   blocks?: unknown[];
@@ -92,6 +94,7 @@ async function loadLiveSession(ctx: Ctx, schoolId: string, scope: ExamScope, id:
             timingMode: 1,
             scheduledStart: 1,
             durationMin: 1,
+            endsAt: 1,
             createdBy: 1,
             supervisorIds: 1,
             blocks: 1,
@@ -271,7 +274,7 @@ export const liveService = {
         status: s.status,
         timingMode: timingModeOf(sdoc),
         scheduledStart: s.scheduledStart,
-        endsAt: new Date(s.scheduledStart.getTime() + s.durationMin * 60_000),
+        endsAt: commonEnd(s),
       },
       /** Faqat ochiq imtihonda ogohlantirish va to'xtatish mumkin */
       canIntervene: s.status === 'open',

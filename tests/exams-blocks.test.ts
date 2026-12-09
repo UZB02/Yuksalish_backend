@@ -1510,3 +1510,118 @@ describe('"Hozir ochish" muddatidan oldin', () => {
     await joinStart(s);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+describe('qayta ochish: umumiy tugash (endsAt) va imtihon uzunligi (durationMin) ajratilgan', () => {
+  /** Boshlanishidan 30 soat o'tgan yopiq imtihon (durationMin = 50) */
+  async function closedLongAgo() {
+    const s = await scheduled();
+    const start = new Date(Date.now() - 30 * 3_600_000);
+    await ExamSession.updateOne(
+      { _id: s.id },
+      {
+        $set: { scheduledStart: start, status: 'closed', codeActive: false, closedAt: new Date() },
+      },
+    );
+    return { ...s, start };
+  }
+
+  it('boshlanishdan 30 soat keyin hozirdan 2 soatga ochiladi; hozirdan 25 soat 400; durationMin o`zgarmaydi', async () => {
+    const s = await closedLongAgo();
+    const tooFar = new Date(Date.now() + 25 * 3_600_000).toISOString();
+    const bad = await call('post', `/sessions/${s.id}/reopen`, admin, {
+      reason: 'Sinov',
+      newEnd: tooFar,
+    });
+    expect(bad.status, JSON.stringify(bad.body)).toBe(400);
+    expect(JSON.stringify(bad.body)).toMatch(/24 soat ichida/);
+    expect((await ExamSession.findById(s.id))!.status).toBe('closed');
+
+    const newEnd = new Date(Date.now() + 2 * 3_600_000);
+    const ok = await call('post', `/sessions/${s.id}/reopen`, admin, {
+      reason: 'Sinov',
+      newEnd: newEnd.toISOString(),
+    });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.data.durationMin).toBe(50);
+    expect(new Date(ok.body.data.endsAt).getTime()).toBe(newEnd.getTime());
+    const doc = (await ExamSession.findById(s.id))!;
+    expect(doc.durationMin).toBe(50);
+    expect(doc.endsAt!.getTime()).toBe(newEnd.getTime());
+    // avtomatik yopish: scheduledStart + durationMin o'tgan, lekin endsAt kelajakda -> ochiq qoladi
+    await runExamSweeper();
+    expect((await ExamSession.findById(s.id))!.status).toBe('open');
+    // jonli ekran va natijalar: endsAt = newEnd
+    const live = await call('get', `/sessions/${s.id}/live`, admin);
+    expect(new Date(live.body.data.session.endsAt).getTime()).toBe(newEnd.getTime());
+    const res = await call('get', `/sessions/${s.id}/results`, admin);
+    expect(new Date(res.body.data.session.endsAt).getTime()).toBe(newEnd.getTime());
+    // yaqin vaqt (hozirdan 1 daq.) ham boshlanishdan >= 5 daq. bo'lgani uchun ruxsat; o'tgan vaqt rad
+    await ExamSession.updateOne({ _id: s.id }, { $set: { status: 'closed' } });
+    const past = await call('post', `/sessions/${s.id}/reopen`, admin, {
+      reason: 'Sinov',
+      newEnd: new Date(Date.now() - 60_000).toISOString(),
+    });
+    expect(past.status).toBe(400);
+  });
+
+  it('kirish newEnd gacha; oddiy o`quvchi deadline = newEnd, to`liq vaqtli = startedAt + durationMin (reopen cho`zmaydi); extend +15 ikkalasiga', async () => {
+    const s = await closedLongAgo();
+    await ExamSession.updateOne(
+      { _id: s.id, 'participants.key': s.pins['Oquvchi 2']!.key },
+      { $set: { 'participants.$.fullTimeGranted': true } },
+    );
+    const newEnd = new Date(Date.now() + 2 * 3_600_000);
+    const ro = await call('post', `/sessions/${s.id}/reopen`, admin, {
+      reason: 'Sinov',
+      newEnd: newEnd.toISOString(),
+    });
+    expect(ro.status, JSON.stringify(ro.body)).toBe(200);
+    const t0 = new Date();
+    at(t0);
+    const n = await joinStart(s, 'Oquvchi 1'); // oddiy
+    const f = await joinStart(s, 'Oquvchi 2'); // to'liq vaqt
+    const a1 = (await ExamAttempt.findOne({ participantKey: s.pins['Oquvchi 1']!.key }))!;
+    const a2 = (await ExamAttempt.findOne({ participantKey: s.pins['Oquvchi 2']!.key }))!;
+    expect(a1.hardDeadline!.getTime()).toBe(newEnd.getTime());
+    expect(a2.hardDeadline!.getTime()).toBe(t0.getTime() + 50 * 60_000);
+    expect(new Date(f.start.deadline).getTime()).toBe(t0.getTime() + 50 * 60_000);
+    expect(new Date(n.start.block.deadline).getTime()).toBe(t0.getTime() + 30 * 60_000);
+    // extend +15
+    const ex = await call('post', `/sessions/${s.id}/extend`, admin, { minutes: 15 });
+    expect(ex.status, JSON.stringify(ex.body)).toBe(200);
+    expect(ex.body.data.durationMin).toBe(65);
+    expect(new Date(ex.body.data.endsAt).getTime()).toBe(newEnd.getTime() + 15 * 60_000);
+    const doc = (await ExamSession.findById(s.id))!;
+    expect(doc.endsAt!.getTime()).toBe(newEnd.getTime() + 15 * 60_000);
+    expect(doc.durationMin).toBe(65);
+    const b1 = (await ExamAttempt.findOne({ participantKey: s.pins['Oquvchi 1']!.key }))!;
+    const b2 = (await ExamAttempt.findOne({ participantKey: s.pins['Oquvchi 2']!.key }))!;
+    expect(b1.hardDeadline!.getTime()).toBe(newEnd.getTime() + 15 * 60_000);
+    expect(b2.hardDeadline!.getTime()).toBe(t0.getTime() + 65 * 60_000);
+    expect(b1.blockState[0]!.extraMin).toBe(15);
+    // extend dan keyingi tugash (newEnd + 15) o'tgach oddiy o'quvchi kira olmaydi (canEnter)
+    at(new Date(newEnd.getTime() + 16 * 60_000));
+    await ExamAttempt.deleteMany({ sessionId: s.id });
+    const late = await ec('post', '/join', null, {
+      code: s.code,
+      pin: s.pins['Oquvchi 1']!.pin,
+      deviceId: 'device-zzzzzzzz',
+    });
+    expect(late.status).toBe(409);
+    clock.reset();
+  });
+
+  it('extend: endsAt yo`q (oddiy) imtihonda endsAt qo`yilmaydi, faqat durationMin o`sadi', async () => {
+    const s = await scheduled();
+    await call('post', `/sessions/${s.id}/open`, admin);
+    const ex = await call('post', `/sessions/${s.id}/extend`, admin, { minutes: 10 });
+    expect(ex.status, JSON.stringify(ex.body)).toBe(200);
+    const doc = (await ExamSession.findById(s.id))!;
+    expect(doc.durationMin).toBe(60);
+    expect(doc.endsAt ?? null).toBeNull();
+    expect(new Date(ex.body.data.endsAt).getTime()).toBe(
+      doc.scheduledStart.getTime() + 60 * 60_000,
+    );
+  });
+});

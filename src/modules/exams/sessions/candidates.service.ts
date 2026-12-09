@@ -182,7 +182,7 @@ export async function runExamCandidatePurge(now = new Date()): Promise<number> {
         isDeleted: { $ne: true },
         'participants.refId': { $in: cands.map((c) => c._id) },
       })
-        .select('scheduledStart durationMin status participants.refId participants.kind')
+        .select('scheduledStart durationMin endsAt status participants.refId participants.kind')
         .lean();
       const last = new Map<string, number>();
       const live = new Set<string>();
