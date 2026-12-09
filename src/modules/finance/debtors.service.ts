@@ -12,6 +12,7 @@ import { StudentBalance } from '../../models/StudentBalance';
 import { todayTashkent } from '../../utils/clock';
 import { escapeRegex } from '../../utils/helpers';
 import { getFinanceSettings } from './finance.config';
+import { selectPayerLinks } from './payer.links';
 import { allocate, type AllocEntry } from './student-months.service';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -236,11 +237,11 @@ async function withDetails(
       .lean(),
   ]);
   const className = new Map(classes.map((c) => [String(c._id), c.name]));
-  const linkById = new Map(links.map((l) => [String(l._id), l]));
-  const payerLink = new Map<string, string>(); // studentId -> parentId
-  for (const l of links)
-    if (l.isPayer && !payerLink.has(String(l.studentId)))
-      payerLink.set(String(l.studentId), String(l.parentId));
+  const linksOf = new Map<string, typeof links>(); // studentId -> havolalar (so'rov tartibida)
+  for (const l of links) {
+    const k = String(l.studentId);
+    linksOf.set(k, [...(linksOf.get(k) ?? []), l]);
+  }
   const chosen = new Map<string, (typeof contracts)[number]>();
   for (const c of contracts) {
     const k = String(c.studentId);
@@ -250,9 +251,10 @@ async function withDetails(
   const parentOf = new Map<string, string>();
   for (const r of rows) {
     const c = chosen.get(r.studentId);
-    const l = c?.payerLinkId ? linkById.get(String(c.payerLinkId)) : undefined;
-    const pid = l ? String(l.parentId) : payerLink.get(r.studentId);
-    if (pid) parentOf.set(r.studentId, pid);
+    const [l] = selectPayerLinks(c?.payerLinkId, linksOf.get(r.studentId) ?? [], {
+      fallbackAll: false,
+    });
+    if (l) parentOf.set(r.studentId, String(l.parentId));
   }
   const parents = parentOf.size
     ? await Parent.find({ _id: { $in: [...new Set(parentOf.values())] } })

@@ -37,6 +37,8 @@ const NEED: Record<string, Need> = {
   'PATCH /fee-plans/:id': 'manage',
   'GET /contracts': 'view',
   'GET /contracts/:id': 'view',
+  'GET /contracts/:id/pdf': 'view',
+  'PATCH /contracts/:id/payer-doc': 'manage',
   'POST /contracts': 'manage',
   'POST /contracts/bulk/preview': 'manage',
   'POST /contracts/bulk/confirm': 'manage',

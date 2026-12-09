@@ -13,6 +13,7 @@ import { auditFinance } from './finance.audit';
 import { getFinanceSettings } from './finance.config';
 import { isSuperadminCtx, type FinanceCtx } from './finance.runtime';
 import { isBalanceRace, ledgerService } from './ledger.service';
+import { fireFinanceEvent } from '../parent-notify/parent-notify.finance';
 
 export type PayMethod = 'cash' | 'card_terminal' | 'bank';
 
@@ -271,6 +272,8 @@ export const paymentsService = {
         businessDate: date,
         confirmedDuplicate: input.confirmDuplicate === true,
       });
+    // Ota-onaga Telegram xabari: tranzaksiyadan KEYIN, idempotent takrorda emas; xato to'lovga ta'sir qilmaydi
+    if (!result.idempotent) fireFinanceEvent('paid', result.entry.id);
     return result;
   },
 
@@ -347,6 +350,7 @@ export const paymentsService = {
         reason: input.reason,
         businessDate: date,
       });
+    if (!result.idempotent) fireFinanceEvent('refund', result.entry.id);
     return result;
   },
 
@@ -410,6 +414,7 @@ export const paymentsService = {
       { type: orig.type, amount: orig.amount, receiptNo: orig.receiptNo },
       { reversalId: rev.id, reason: reason.trim(), businessDate: today },
     );
+    fireFinanceEvent('reversed', orig.id);
     return rev;
   },
 };

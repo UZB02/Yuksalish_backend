@@ -37,6 +37,7 @@ import { ParentLink } from '../../src/models/ParentLink';
 import { ParentLoginToken } from '../../src/models/ParentLoginToken';
 import { ParentRefreshToken } from '../../src/models/ParentRefreshToken';
 import { ParentTelegramOutbox } from '../../src/models/ParentTelegramOutbox';
+import { FinanceReminderLog } from '../../src/models/FinanceReminderLog';
 import { ParentNotifyJob } from '../../src/models/ParentNotifyJob';
 import { ParentGradeJob } from '../../src/models/ParentGradeJob';
 import { ExamAsset } from '../../src/models/ExamAsset';
@@ -111,6 +112,7 @@ const ALL_MODELS: { init(): Promise<unknown>; deleteMany(f: object): PromiseLike
   ParentRefreshToken,
   ParentLoginToken,
   ParentTelegramOutbox,
+  FinanceReminderLog,
   ParentNotifyJob,
   ParentGradeJob,
 ];

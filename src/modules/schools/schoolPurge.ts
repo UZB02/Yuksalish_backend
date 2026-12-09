@@ -14,6 +14,7 @@ import { ContractAmendment } from '../../models/ContractAmendment';
 import { Discount } from '../../models/Discount';
 import { FeePlan } from '../../models/FeePlan';
 import { FinanceCounter } from '../../models/FinanceCounter';
+import { FinanceReminderLog } from '../../models/FinanceReminderLog';
 import { FiscalReceipt } from '../../models/FiscalReceipt';
 import { LedgerEntry } from '../../models/LedgerEntry';
 import { StudentBalance } from '../../models/StudentBalance';
@@ -173,6 +174,7 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
     "Moliya: shartnoma qo'shimcha kelishuvlari",
     ContractAmendment,
   ),
+  bySchool('financeReminderLogs', 'Moliya: ota-ona xabarlari dedupe jurnali', FinanceReminderLog),
   bySchool('financeContracts', 'Moliya: shartnomalar', Contract),
   bySchool('financeFeePlans', 'Moliya: tariflar', FeePlan),
   bySchool('financeCounters', 'Moliya: raqam hisoblagichlari', FinanceCounter),

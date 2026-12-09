@@ -10,5 +10,8 @@ export async function getFinanceSettings(schoolId: string): Promise<FinanceSetti
     rounding: { ...FINANCE_DEFAULTS.rounding, ...((s.rounding as object) ?? {}) },
     midMonthRule: { ...FINANCE_DEFAULTS.midMonthRule, ...((s.midMonthRule as object) ?? {}) },
     fiscal: { ...FINANCE_DEFAULTS.fiscal, ...((s.fiscal as object) ?? {}) },
+    reminders: { ...FINANCE_DEFAULTS.reminders, ...((s.reminders as object) ?? {}) },
+    contractFields: { ...FINANCE_DEFAULTS.contractFields, ...((s.contractFields as object) ?? {}) },
+    contract: { ...FINANCE_DEFAULTS.contract, ...((s.contract as object) ?? {}) },
   }) as unknown as FinanceSettings;
 }

@@ -8,6 +8,12 @@ import { ParentTelegramOutbox } from '../src/models/ParentTelegramOutbox';
 import { School } from '../src/models/School';
 import { Setting } from '../src/models/Setting';
 import { TelegramOutbox } from '../src/models/TelegramOutbox';
+import { FinanceReminderLog } from '../src/models/FinanceReminderLog';
+import {
+  financeEventsIdle,
+  handleFinanceEvent,
+} from '../src/modules/parent-notify/parent-notify.finance';
+import { Student } from '../src/models/Student';
 import { parentEvents } from '../src/modules/parent-notify/parent-notify.events';
 import { settingsService } from '../src/modules/settings/settings.service';
 import { telegramManager } from '../src/modules/telegram/telegram.manager';
@@ -22,14 +28,29 @@ import {
   makeStudent,
   makeUser,
   makeYear,
-  useTestDb,
 } from './helpers';
+import { financeWorld, setFinance, useFinanceDb } from './helpers/finance';
+import {
+  D,
+  flushOutbox,
+  outboxCount,
+  runReminders,
+  setupFinanceNotify,
+  tgParent,
+  type FinanceNotifyCtx,
+} from './helpers/finance-notify';
 import { DAY, notifyWorld, setNow } from './helpers/parent-notify';
 import { say, startParentBot, textMsg } from './helpers/parent-telegram';
-import { enableParents, linkParent, makeParent, parentBearer, parentLogin } from './helpers/parents';
+import {
+  enableParents,
+  linkParent,
+  makeParent,
+  parentBearer,
+  parentLogin,
+} from './helpers/parents';
 import { FakeTelegram, uninstallTelegram } from './helpers/telegram';
 
-useTestDb();
+useFinanceDb();
 
 let fake: FakeTelegram;
 beforeEach(async () => {
@@ -71,7 +92,10 @@ const scenarios: [string, (w: World) => Promise<unknown>][] = [
         { value: { enabled: true, showAttendance: false, absenceNotify: { mode: 'immediate' } } },
       ),
   ],
-  ['Telegram ulanmagan', (w) => Parent.updateOne({ _id: w.parent.id }, { 'telegram.chatId': null })],
+  [
+    'Telegram ulanmagan',
+    (w) => Parent.updateOne({ _id: w.parent.id }, { 'telegram.chatId': null }),
+  ],
   ['ota-ona nofaol', (w) => Parent.updateOne({ _id: w.parent.id }, { isActive: false })],
   ['maktab nofaol', (w) => School.updateOne({ _id: w.school.id }, { isActive: false })],
   [
@@ -292,5 +316,122 @@ describe('xabar sozlamalari', () => {
     expect(await handleParentCallback({ chatId: 333, chatType: 'group', data: 'pn:a' })).toBeNull();
     expect(typeof (await say(textMsg(999, '/sozlamalar')))).toBe('string');
     void DAY;
+  });
+});
+
+describe('moliya xabarlari izolyatsiyasi (F4b)', () => {
+  /**
+   * To'lov oldin qilinadi (xabar tozalanadi), so'ng sozlama buziladi va aynan o'sha to'lov hodisasi hamda rejali
+   * yugurish qayta ishga tushiriladi: ikkalasi ham jim bo'lishi shart.
+   */
+  const quiet = async (
+    x: FinanceNotifyCtx,
+    mutate: (x: FinanceNotifyCtx) => Promise<unknown>,
+    why: string,
+  ) => {
+    const p = await x.pay(100_000);
+    await flushOutbox();
+    fake.sent.length = 0;
+    await ParentTelegramOutbox.deleteMany({});
+    await FinanceReminderLog.deleteMany({});
+    await mutate(x);
+    expect(await handleFinanceEvent('paid', p.id), why).toBe(0);
+    const s = await runReminders(D('08'));
+    await flushOutbox();
+    expect(s.messages, why).toBe(0);
+    expect(fake.sent, why).toHaveLength(0);
+    expect(await outboxCount(), why).toBe(0);
+  };
+
+  const cases: [string, (x: FinanceNotifyCtx) => Promise<unknown>][] = [
+    ['link pending', () => ParentLink.updateMany({}, { status: 'pending' })],
+    ['link blocked', () => ParentLink.updateMany({}, { status: 'blocked' })],
+    ['ota-ona nofaol', () => Parent.updateMany({}, { isActive: false })],
+    [
+      'Telegram ulanmagan',
+      () => Parent.updateMany({}, { 'telegram.chatId': null, 'telegram.linkedAt': null }),
+    ],
+    [
+      'parents.enabled=false',
+      (x) =>
+        Setting.updateOne(
+          { scope: 'school', schoolId: x.w.school.id, key: 'parents' },
+          { value: { enabled: false, showFinance: true } },
+        ),
+    ],
+    [
+      'showFinance=false',
+      (x) =>
+        Setting.updateOne(
+          { scope: 'school', schoolId: x.w.school.id, key: 'parents' },
+          { value: { enabled: true, showFinance: false } },
+        ),
+    ],
+    ['finance.enabled=false', (x) => setFinance(x.w.school.id, {}, false)],
+    ['o‘quvchi o‘chirilgan', (x) => Student.updateOne({ _id: x.s1.id }, { isDeleted: true })],
+    [
+      'link maktabi o‘quvchi maktabiga mos emas',
+      async () => {
+        const other = await makeSchool('zz');
+        await ParentLink.updateMany({}, { schoolId: other.id });
+      },
+    ],
+  ];
+  for (const [name, mutate] of cases) {
+    it(`${name}: to‘lov va eslatma xabari yo‘q`, async () => {
+      const x = await setupFinanceNotify();
+      await quiet(x, mutate, name);
+    });
+  }
+
+  it('boshqa oila va boshqa maktab ota-onasi A maktab o‘quvchisi to‘lovidan xabar olmaydi', async () => {
+    const x = await setupFinanceNotify();
+    // boshqa oila (shu maktab, boshqa o'quvchi s2)
+    const p4 = await tgParent('+998901000004', 1004);
+    await linkParent(p4.id, x.w.students[1]!, { isPayer: true });
+    // boshqa maktab
+    const wb = await financeWorld('b');
+    await enableParents(wb.school.id, { showFinance: true });
+    const p5 = await tgParent('+998901000005', 1005);
+    await linkParent(p5.id, wb.students[0]!, { isPayer: true });
+    await x.pay(100_000);
+    await runReminders(D('08'));
+    await flushOutbox();
+    const to = (chat: number) => fake.sent.filter((m) => m.chatId === chat);
+    expect(to(1001).length).toBeGreaterThan(0);
+    expect(to(1004)).toHaveLength(0);
+    expect(to(1005)).toHaveLength(0);
+    expect(fake.sent.every((m) => !m.text.includes('Talaba b'))).toBe(true);
+  });
+
+  it('ko‘p maktabli ota-ona: xabarda maktab nomi, boshqa farzand ismi yo‘q', async () => {
+    const x = await setupFinanceNotify();
+    const wb = await financeWorld('b');
+    await enableParents(wb.school.id, { showFinance: true });
+    // p1 ikkinchi maktabda ham farzandga ega (B maktabda moliya yoqilgan, lekin shartnoma yo'q)
+    await linkParent(x.p1.id, wb.students[0]!, { isPayer: true });
+    await x.pay(100_000);
+    await flushOutbox();
+    const t = fake.sent.filter((m) => m.chatId === 1001).map((m) => m.text);
+    expect(t).toHaveLength(1);
+    expect(t[0]).toContain(x.w.school.name);
+    expect(t[0]).not.toContain('Talaba b');
+    // B maktab shartnomasiz: u uchun eslatma ham yo'q
+    await runReminders(D('08'));
+    expect(fake.sent.filter((m) => m.text.includes('Talaba b'))).toHaveLength(0);
+  });
+
+  it('hodisa xatosi kassa to‘lovini buzmaydi', async () => {
+    const x = await setupFinanceNotify();
+    vi.spyOn(ParentTelegramOutbox, 'insertMany').mockRejectedValue(new Error('baza yiqildi'));
+    const r = await x.api.post('/payments', {
+      studentId: x.s1.id,
+      amount: 50_000,
+      method: 'cash',
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    await financeEventsIdle();
+    expect(await outboxCount()).toBe(0);
   });
 });

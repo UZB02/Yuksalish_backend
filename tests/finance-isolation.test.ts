@@ -135,7 +135,12 @@ describe('ikki maktab izolyatsiyasi', () => {
       ],
       // F3.5 ommaviy amallar: begona tarif/yil/sinf (qo'shimcha holatlar pastda)
       ['POST /contracts/bulk/preview', '/contracts/bulk/preview', bulkCreate, false],
-      ['POST /contracts/bulk/confirm', '/contracts/bulk/confirm', { ...bulkCreate, ...confirmX }, false],
+      [
+        'POST /contracts/bulk/confirm',
+        '/contracts/bulk/confirm',
+        { ...bulkCreate, ...confirmX },
+        false,
+      ],
       ['POST /contracts/bulk-amend/preview', '/contracts/bulk-amend/preview', bulkAmend, false],
       [
         'POST /contracts/bulk-amend/confirm',
@@ -144,6 +149,13 @@ describe('ikki maktab izolyatsiyasi', () => {
         false,
       ],
       ['GET /contracts/:id', `/contracts/${ids.contract}`, {}, false],
+      ['GET /contracts/:id/pdf', `/contracts/${ids.contract}/pdf`, {}, false],
+      [
+        'PATCH /contracts/:id/payer-doc',
+        `/contracts/${ids.contract}/payer-doc`,
+        { pinfl: '12345678901234' },
+        false,
+      ],
       ['POST /contracts/:id/activate', `/contracts/${ids.contract}/activate`, {}, false],
       [
         'POST /contracts/:id/terminate',
@@ -281,12 +293,40 @@ describe('ikki maktab izolyatsiyasi', () => {
       monthlyAmount: 100,
     });
     for (const [path, body] of [
-      ['/contracts/bulk/preview', { academicYearId: ids.year, feePlanId: own.body.data.id, classIds: [a.cls.id] }],
-      ['/contracts/bulk/preview', { academicYearId: a.year.id, feePlanId: own.body.data.id, classIds: [ids.cls] }],
-      ['/contracts/bulk/confirm', { academicYearId: ids.year, feePlanId: own.body.data.id, classIds: [a.cls.id], ...confirmX }],
-      ['/contracts/bulk/confirm', { academicYearId: a.year.id, feePlanId: own.body.data.id, classIds: [ids.cls], ...confirmX }],
-      ['/contracts/bulk-amend/preview', { feePlanId: own.body.data.id, ...period, classIds: [ids.cls] }],
-      ['/contracts/bulk-amend/confirm', { feePlanId: own.body.data.id, ...period, classIds: [ids.cls], ...confirmX }],
+      [
+        '/contracts/bulk/preview',
+        { academicYearId: ids.year, feePlanId: own.body.data.id, classIds: [a.cls.id] },
+      ],
+      [
+        '/contracts/bulk/preview',
+        { academicYearId: a.year.id, feePlanId: own.body.data.id, classIds: [ids.cls] },
+      ],
+      [
+        '/contracts/bulk/confirm',
+        {
+          academicYearId: ids.year,
+          feePlanId: own.body.data.id,
+          classIds: [a.cls.id],
+          ...confirmX,
+        },
+      ],
+      [
+        '/contracts/bulk/confirm',
+        {
+          academicYearId: a.year.id,
+          feePlanId: own.body.data.id,
+          classIds: [ids.cls],
+          ...confirmX,
+        },
+      ],
+      [
+        '/contracts/bulk-amend/preview',
+        { feePlanId: own.body.data.id, ...period, classIds: [ids.cls] },
+      ],
+      [
+        '/contracts/bulk-amend/confirm',
+        { feePlanId: own.body.data.id, ...period, classIds: [ids.cls], ...confirmX },
+      ],
     ] as [string, object][]) {
       const r = await api.post(path, body);
       expect(r.status, `${path} ${JSON.stringify(body)} -> ${JSON.stringify(r.body)}`).toBe(404);

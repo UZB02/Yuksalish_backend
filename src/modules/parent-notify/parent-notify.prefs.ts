@@ -4,9 +4,10 @@ import { ParentLink } from '../../models/ParentLink';
 import { AppError } from '../../core/errors';
 import { childNotFound, listVisibleChildren, type ResolvedChild } from '../parent/parent.access';
 import { isId } from '../../utils/helpers';
+import { getFinanceSettings } from '../finance/finance.config';
 
 /** Ota-ona Telegram xabar turlari (`Parent.notifyPrefs` umumiy, `ParentLink.notify` farzand bo'yicha) */
-export const PREF_KEYS = ['attendance', 'grades', 'digest', 'exams'] as const;
+export const PREF_KEYS = ['attendance', 'grades', 'digest', 'exams', 'finance'] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 export type PrefFlags = Record<PrefKey, boolean>;
 
@@ -26,9 +27,18 @@ export interface NotifyPrefsDto extends PrefFlags {
 
 const flag = z.boolean().optional();
 const childPatch = z
-  .object({ linkId: z.string(), attendance: flag, grades: flag, digest: flag, exams: flag })
+  .object({
+    linkId: z.string(),
+    attendance: flag,
+    grades: flag,
+    digest: flag,
+    exams: flag,
+    finance: flag,
+  })
   .strict()
-  .refine((c) => PREF_KEYS.some((k) => c[k] !== undefined), { message: "Kamida bitta maydon kerak" });
+  .refine((c) => PREF_KEYS.some((k) => c[k] !== undefined), {
+    message: 'Kamida bitta maydon kerak',
+  });
 
 export const notifyPrefsPatch = z
   .object({
@@ -36,11 +46,12 @@ export const notifyPrefsPatch = z
     grades: flag,
     digest: flag,
     exams: flag,
+    finance: flag,
     children: z.array(childPatch).max(50).optional(),
   })
   .strict()
   .refine((v) => PREF_KEYS.some((k) => v[k] !== undefined) || (v.children?.length ?? 0) > 0, {
-    message: "Kamida bitta maydon kerak",
+    message: 'Kamida bitta maydon kerak',
   });
 export type NotifyPrefsPatch = z.infer<typeof notifyPrefsPatch>;
 
@@ -57,6 +68,8 @@ export function availableFor(k: ResolvedChild): PrefFlags {
         (s.showConduct && s.digestIncludeConduct) ||
         (s.showAttendance && s.digestIncludeAttendance)),
     exams: s.showExams && s.examNotify,
+    // Moliya moduli yoqilganligi (finance.enabled) getNotifyPrefs da qo'shimcha tekshiriladi
+    finance: s.showFinance,
   };
 }
 
@@ -65,6 +78,7 @@ const anyOf = (list: PrefFlags[]): PrefFlags => ({
   grades: list.some((a) => a.grades),
   digest: list.some((a) => a.digest),
   exams: list.some((a) => a.exams),
+  finance: list.some((a) => a.finance),
 });
 
 export async function getNotifyPrefs(parentId: string): Promise<NotifyPrefsDto> {
@@ -76,13 +90,21 @@ export async function getNotifyPrefs(parentId: string): Promise<NotifyPrefsDto> 
     .lean();
   const notifyOf = new Map(links.map((l) => [String(l._id), l.notify]));
   const prefs = parent.notifyPrefs;
-  const avail = kids.map(availableFor);
+  // finance.enabled (maktab bo'yicha): o'chiq maktabda eslatma turi ko'rinmaydi
+  const financeOn = new Map<string, boolean>();
+  for (const sid of new Set(kids.map((k) => k.schoolId)))
+    financeOn.set(sid, (await getFinanceSettings(sid)).enabled);
+  const avail = kids.map((k) => {
+    const a = availableFor(k);
+    return { ...a, finance: a.finance && financeOn.get(k.schoolId) === true };
+  });
   return {
     telegramLinked: typeof parent.telegram?.chatId === 'number',
     attendance: prefs?.attendance !== false,
     grades: prefs?.grades !== false,
     digest: prefs?.digest !== false,
     exams: prefs?.exams !== false,
+    finance: prefs?.finance !== false,
     available: anyOf(avail),
     children: kids.map((k, i) => {
       const n = notifyOf.get(k.linkId);
@@ -95,6 +117,7 @@ export async function getNotifyPrefs(parentId: string): Promise<NotifyPrefsDto> 
         grades: n?.grades !== false,
         digest: n?.digest !== false,
         exams: n?.exams !== false,
+        finance: n?.finance !== false,
         available: avail[i] as PrefFlags,
       };
     }),
@@ -105,10 +128,12 @@ export async function getNotifyPrefs(parentId: string): Promise<NotifyPrefsDto> 
 export async function setNotifyPrefs(parentId: string, patch: NotifyPrefsPatch): Promise<void> {
   if (patch.children?.length) {
     const visible = new Set((await listVisibleChildren(parentId)).map((k) => k.linkId));
-    for (const c of patch.children) if (!isId(c.linkId) || !visible.has(c.linkId)) throw childNotFound();
+    for (const c of patch.children)
+      if (!isId(c.linkId) || !visible.has(c.linkId)) throw childNotFound();
   }
   const $set: Record<string, boolean> = {};
-  for (const k of PREF_KEYS) if (patch[k] !== undefined) $set[`notifyPrefs.${k}`] = patch[k] as boolean;
+  for (const k of PREF_KEYS)
+    if (patch[k] !== undefined) $set[`notifyPrefs.${k}`] = patch[k] as boolean;
   if (Object.keys($set).length) await Parent.updateOne({ _id: parentId }, { $set });
   for (const c of patch.children ?? []) {
     const cs: Record<string, boolean> = {};

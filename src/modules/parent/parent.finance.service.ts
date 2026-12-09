@@ -9,6 +9,7 @@ import { LedgerEntry } from '../../models/LedgerEntry';
 import { clock, todayTashkent } from '../../utils/clock';
 import { isId } from '../../utils/helpers';
 import { computeMonth } from '../finance/charges.compute';
+import { contractDocService } from '../finance/contract-doc.service';
 import { getFinanceSettings } from '../finance/finance.config';
 import { currentPeriod } from '../finance/finance.period';
 import { receiptService } from '../finance/receipt.service';
@@ -173,6 +174,16 @@ export async function financePayments(child: ResolvedChild, q: { page: number; l
     };
   });
   return { items, meta: buildMeta(q.page, limit, total) };
+}
+
+/** Shartnoma PDF: o'quvchining FAOL shartnomasi (yo'q -> 404); PINFL/pasport maskalangan */
+export async function financeContractPdf(child: ResolvedChild) {
+  const id = await contractDocService.activeContractIdOf(child.schoolId, child.studentId);
+  return contractDocService.pdf(child.schoolId, id, {
+    kind: 'parent',
+    studentId: child.studentId,
+    linkId: child.linkId,
+  });
 }
 
 export async function financeReceiptPdf(child: ResolvedChild, entryId: string) {

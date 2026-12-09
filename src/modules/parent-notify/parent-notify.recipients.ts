@@ -2,7 +2,7 @@ import { Parent, type ParentLocale } from '../../models/Parent';
 import { ParentLink } from '../../models/ParentLink';
 import { listVisibleChildren, type ResolvedChild } from '../parent/parent.access';
 
-export type NotifyKind = 'attendance' | 'grades' | 'digest' | 'exams';
+export type NotifyKind = 'attendance' | 'grades' | 'digest' | 'exams' | 'finance';
 
 export interface Recipient {
   parentId: string;
@@ -15,14 +15,22 @@ export interface Recipient {
  * Xabar oluvchilar: faol link (shu maktab), faol Telegram-ulangan ota-ona, umumiy (`Parent.notifyPrefs`) va farzand
  * bo'yicha (`ParentLink.notify`) sozlama o'chirilmagan (eski hujjatda yo'q = yoqilgan).
  * Ko'rinish qoidasi (`loadVisibleChildren`, show*) bu yerda EMAS — yuborishdan oldin `VisibleCache` bilan tekshiriladi.
+ * `opts.linkIds`: faqat shu havolalar (moliya: to'lovchi havolasi). `opts.ignorePrefs`: umumiy/farzand bo'yicha
+ * o'chirish (`notifyPrefs`, `notify`) HISOBGA OLINMAYDI (moliya: to'lov qabul qilindi/storno/qaytarish xabarlari).
  */
 export async function loadRecipients(
   schoolId: string,
   studentIds: string[],
   kind: NotifyKind,
+  opts: { linkIds?: string[]; ignorePrefs?: boolean } = {},
 ): Promise<Recipient[]> {
   if (!studentIds.length) return [];
-  const links = await ParentLink.find({ schoolId, studentId: { $in: studentIds }, status: 'active' })
+  const links = await ParentLink.find({
+    schoolId,
+    studentId: { $in: studentIds },
+    status: 'active',
+    ...(opts.linkIds ? { _id: { $in: opts.linkIds } } : {}),
+  })
     .select('studentId parentId notify')
     .lean();
   if (!links.length) return [];
@@ -30,7 +38,7 @@ export async function loadRecipients(
     _id: { $in: [...new Set(links.map((l) => String(l.parentId)))] },
     isActive: true,
     'telegram.chatId': { $ne: null },
-    [`notifyPrefs.${kind}`]: { $ne: false },
+    ...(opts.ignorePrefs ? {} : { [`notifyPrefs.${kind}`]: { $ne: false } }),
   })
     .select('locale')
     .lean();
@@ -39,7 +47,11 @@ export async function loadRecipients(
   for (const l of links) {
     const p = parentBy.get(String(l.parentId));
     if (!p) continue;
-    if ((l.notify as Record<string, boolean | undefined> | undefined)?.[kind] === false) continue;
+    if (
+      !opts.ignorePrefs &&
+      (l.notify as Record<string, boolean | undefined> | undefined)?.[kind] === false
+    )
+      continue;
     out.push({
       parentId: String(l.parentId),
       linkId: String(l._id),

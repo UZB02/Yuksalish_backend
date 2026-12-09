@@ -11,7 +11,7 @@ import {
 /**
  * Ota-onalar boti `/sozlamalar`: xabar turlarini (davomat, baho, kunlik yakun, imtihon) yoqish/o'chirish — umumiy va
  * farzand bo'yicha, inline tugmalar. Faqat maktab sozlamasida ishlaydigan turlar ko'rsatiladi.
- * Callback data: `pn:<a|g|d|e>` (umumiy) | `pn:c:<linkId>` (farzand, davomat — eski) | `pn:c<g|d|e>:<linkId>` (farzand).
+ * Callback data: `pn:<a|g|d|e|f>` (umumiy) | `pn:c:<linkId>` (farzand, davomat — eski) | `pn:c<g|d|e|f>:<linkId>` (farzand).
  * Chat egasi serverda aniqlanadi (data'ga ishonilmaydi).
  */
 const on = (v: boolean) => (v ? '✅ yoqilgan' : '⛔ o‘chirilgan');
@@ -21,20 +21,35 @@ const LABEL: Record<PrefKey, string> = {
   grades: 'Baho xabarlari (darhol)',
   digest: 'Kunlik yakun',
   exams: 'Imtihon natijalari',
+  finance: 'To‘lov eslatmalari',
 };
 const SHORT: Record<PrefKey, string> = {
   attendance: 'Davomat',
   grades: 'Baho',
   digest: 'Yakun',
   exams: 'Imtihon',
+  finance: 'To‘lov',
 };
-const GENERAL: Record<string, PrefKey> = { a: 'attendance', g: 'grades', d: 'digest', e: 'exams' };
-const CODE: Record<PrefKey, string> = { attendance: 'a', grades: 'g', digest: 'd', exams: 'e' };
+const GENERAL: Record<string, PrefKey> = {
+  a: 'attendance',
+  g: 'grades',
+  d: 'digest',
+  e: 'exams',
+  f: 'finance',
+};
+const CODE: Record<PrefKey, string> = {
+  attendance: 'a',
+  grades: 'g',
+  digest: 'd',
+  exams: 'e',
+  finance: 'f',
+};
 const CHILD_PREFIX: Record<string, PrefKey> = {
   'pn:c:': 'attendance',
   'pn:cg:': 'grades',
   'pn:cd:': 'digest',
   'pn:ce:': 'exams',
+  'pn:cf:': 'finance',
 };
 
 export async function settingsReply(parentId: string): Promise<BotReply> {
@@ -45,13 +60,17 @@ export async function settingsReply(parentId: string): Promise<BotReply> {
   if (p.children.length) {
     lines.push('', 'Farzandlar bo‘yicha:');
     for (const c of p.children) {
-      const parts = keys.filter((k) => c.available[k]).map((k) => `${SHORT[k]} ${c[k] ? '✅' : '⛔'}`);
+      const parts = keys
+        .filter((k) => c.available[k])
+        .map((k) => `${SHORT[k]} ${c[k] ? '✅' : '⛔'}`);
       if (parts.length) lines.push(`• ${esc(c.fullName)}: ${parts.join(', ')}`);
     }
   }
   lines.push('', 'Tugmani bossangiz holat almashadi.');
   const keyboard = [
-    ...keys.map((k) => [{ text: `${SHORT[k]}: ${p[k] ? 'o‘chirish' : 'yoqish'}`, data: `pn:${CODE[k]}` }]),
+    ...keys.map((k) => [
+      { text: `${SHORT[k]}: ${p[k] ? 'o‘chirish' : 'yoqish'}`, data: `pn:${CODE[k]}` },
+    ]),
     ...p.children.flatMap((c) =>
       keys
         .filter((k) => c.available[k])
@@ -81,7 +100,7 @@ export async function handleParentCallback(c: IncomingCallback): Promise<Callbac
   const id = parent.id as string;
   const prefs = await getNotifyPrefs(id);
   try {
-    const general = /^pn:([agde])$/.exec(c.data);
+    const general = /^pn:([agdef])$/.exec(c.data);
     const childPrefix = Object.keys(CHILD_PREFIX).find((p) => c.data.startsWith(p));
     if (general) {
       const key = GENERAL[general[1] as string] as PrefKey;

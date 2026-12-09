@@ -30,6 +30,39 @@ export interface FinanceSettings {
   cashDayClosing: boolean;
   /** Ichma-ich obyekt: normalizeFinance to'ldiradi. 'ofd' hozircha RAD etiladi (keyingi bosqich) */
   fiscal: FiscalSettings;
+  /** Ota-onaga to'lov eslatmalari (Telegram). Ichma-ich obyekt: normalizeFinance to'ldiradi */
+  reminders: ReminderSettings;
+  /** Shartnomada ko'rsatiladigan to'lovchi hujjat maydonlari (standart: o'chiq) */
+  contractFields: ContractFieldsSettings;
+  /** Shartnoma PDF rekvizitlari va shartlar matni */
+  contract: ContractTextSettings;
+}
+
+export interface ReminderSettings {
+  enabled: boolean;
+  /** Muddatdan necha kun oldin (1..10) */
+  beforeDays: number;
+  /** Muddat o'tgandan keyin (bir marta, 7 kun oynasida) */
+  afterDue: boolean;
+  /** To'lov qabul qilindi / bekor qilindi / qaytarildi xabarlari */
+  paymentNotify: boolean;
+  /** Rejali eslatma vaqti 'HH:mm' (Toshkent) */
+  sendTime: string;
+}
+
+export interface ContractFieldsSettings {
+  pinfl: boolean;
+  passport: boolean;
+}
+
+export interface ContractTextSettings {
+  termsText: string;
+  bankName: string;
+  account: string;
+  mfo: string;
+  directorName: string;
+  /** Bo'sh bo'lsa fiscal.tin ishlatiladi */
+  tin: string;
 }
 
 export const FISCAL_MODES = ['off', 'local'] as const;
@@ -52,6 +85,15 @@ export const FINANCE_DEFAULTS: FinanceSettings = {
   twoPersonThreshold: 1_000_000,
   cashDayClosing: true,
   fiscal: { mode: 'off', ikpu: '', packageCode: '', vatPercent: 0, tin: '' },
+  reminders: {
+    enabled: true,
+    beforeDays: 3,
+    afterDue: true,
+    paymentNotify: true,
+    sendTime: '10:00',
+  },
+  contractFields: { pinfl: false, passport: false },
+  contract: { termsText: '', bankName: '', account: '', mfo: '', directorName: '', tin: '' },
 };
 
 const monthNo = z.number().int().min(1).max(12);
@@ -92,6 +134,31 @@ export const financeValuesSchema = z.object({
       tin: z.string().trim().max(20).optional(),
     })
     .optional(),
+  reminders: z
+    .object({
+      enabled: z.boolean().optional(),
+      beforeDays: z.number().int().min(1).max(10).optional(),
+      afterDue: z.boolean().optional(),
+      paymentNotify: z.boolean().optional(),
+      sendTime: z
+        .string()
+        .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Vaqt 'HH:mm' ko'rinishida bo'lishi kerak")
+        .optional(),
+    })
+    .optional(),
+  contractFields: z
+    .object({ pinfl: z.boolean().optional(), passport: z.boolean().optional() })
+    .optional(),
+  contract: z
+    .object({
+      termsText: z.string().max(8000).optional(),
+      bankName: z.string().trim().max(200).optional(),
+      account: z.string().trim().max(50).optional(),
+      mfo: z.string().trim().max(20).optional(),
+      directorName: z.string().trim().max(200).optional(),
+      tin: z.string().trim().max(20).optional(),
+    })
+    .optional(),
 });
 
 /** Ichma-ich obyektlarda yetishmayotgan kalitlarni standart bilan to'ldiradi (saqlashda ham, o'qishda ham) */
@@ -106,6 +173,18 @@ export function normalizeFinance(values: Record<string, unknown>): Record<string
     };
   if (out.fiscal)
     out.fiscal = { ...FINANCE_DEFAULTS.fiscal, ...(out.fiscal as Record<string, unknown>) };
+  if (out.reminders)
+    out.reminders = {
+      ...FINANCE_DEFAULTS.reminders,
+      ...(out.reminders as Record<string, unknown>),
+    };
+  if (out.contractFields)
+    out.contractFields = {
+      ...FINANCE_DEFAULTS.contractFields,
+      ...(out.contractFields as Record<string, unknown>),
+    };
+  if (out.contract)
+    out.contract = { ...FINANCE_DEFAULTS.contract, ...(out.contract as Record<string, unknown>) };
   return out;
 }
 

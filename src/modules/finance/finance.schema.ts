@@ -78,6 +78,20 @@ export const terminateBody = z.object({
 
 export const cancelBody = z.object({ reason: text(3, 300) });
 
+/** To'lovchi hujjati: format va maktab sozlamasi (contractFields) servisda tekshiriladi; null = o'chirish */
+export const payerDocBody = z
+  .object({
+    pinfl: z.string().trim().max(32).nullable().optional(),
+    passport: z
+      .string()
+      .trim()
+      .max(32)
+      .transform((v) => v.toUpperCase())
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
 export const amendmentBody = z.object({
   effectiveFrom: periodSchema,
   monthlyAmount: positiveSom,

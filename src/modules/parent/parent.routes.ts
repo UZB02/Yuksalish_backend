@@ -34,6 +34,7 @@ import { examDetail, examsList } from './parent.exams.service';
 import {
   financeOverview,
   financePayments,
+  financeContractPdf,
   financeReceiptPdf,
   requireFinance,
 } from './parent.finance.service';
@@ -260,6 +261,19 @@ parentRouter.get(
       await financeChild(req),
       String(req.params.entryId),
     );
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'no-store',
+    });
+    res.status(200).end(buf);
+  }),
+);
+
+parentRouter.get(
+  '/children/:linkId/finance/contract.pdf',
+  asyncHandler(async (req, res) => {
+    const { buf, filename } = await financeContractPdf(await financeChild(req));
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${filename}"`,

@@ -13,6 +13,7 @@ import { bulkContractsService } from './bulk-contracts.service';
 import { cashReportService } from './cash.report';
 import { cashDayDto, cashDayService } from './cashday.service';
 import { chargesService } from './charges.service';
+import { contractDocService } from './contract-doc.service';
 import { contractsService } from './contracts.service';
 import { debtorsService } from './debtors.service';
 import {
@@ -49,6 +50,7 @@ import { receiptService } from './receipt.service';
 import { studentMonthsService } from './student-months.service';
 import {
   amendmentBody,
+  payerDocBody,
   bulkAmendBody,
   bulkAmendConfirmBody,
   bulkCreateBody,
@@ -245,7 +247,37 @@ financeRouter.get(
       ...toContractRichDto(r.contract, r.extra),
       amendments: r.amendments.map(toAmendmentDto),
       discounts: r.discounts.map(toDiscountDto),
+      // PINFL/pasport faqat maska ('****1234', 'AA*****67'); to'liq qiymat faqat PDF da
+      payerDoc: await contractDocService.masked(sid(req), idOf(req)),
     });
+  }),
+);
+// Shartnoma PDF (finance.view): to'liq PINFL/pasport (contractFields yoqilgan bo'lsa), audit qiymatsiz
+financeRouter.get(
+  '/contracts/:id/pdf',
+  ...view.read,
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    const { buf, filename } = await contractDocService.pdf(sid(req), idOf(req), { kind: 'admin' });
+    await contractDocService.auditPdf(financeCtx(getCtx(req), sid(req)), idOf(req));
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${filename}"`,
+      'Cache-Control': 'no-store',
+    });
+    res.status(200).end(buf);
+  }),
+);
+// To'lovchi hujjati (PINFL/pasport): finance.manage; javobda faqat maska
+financeRouter.patch(
+  '/contracts/:id/payer-doc',
+  ...manage.write,
+  validate({ params: idParams, body: payerDocBody }),
+  asyncHandler(async (req, res) => {
+    ok(
+      res,
+      await contractDocService.setPayerDoc(financeCtx(getCtx(req), sid(req)), idOf(req), req.body),
+    );
   }),
 );
 financeRouter.post(

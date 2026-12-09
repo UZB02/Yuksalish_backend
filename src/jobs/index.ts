@@ -13,6 +13,7 @@ import { runTimetablePurge } from '../modules/timetable/timetable.purge';
 import { runSchoolTrashPurge } from '../modules/schools/schools.delete';
 import { startParentNotifyWorker } from '../modules/parent-notify/parent-notify.worker';
 import { runParentDigests } from '../modules/parent-notify/parent-notify.digest';
+import { runFinanceReminders } from '../modules/parent-notify/parent-notify.finance';
 import { runCharges } from '../modules/finance/charges.service';
 import { runFinanceReconcile } from '../modules/finance/finance.reconcile';
 
@@ -84,6 +85,8 @@ export function startJobs(): void {
       runBlockReminders().catch((err) => logger.error({ err }, 'Blok eslatmasi xatosi'));
       // Ota-onalar kunlik yakuni: digestTime kelgan maktablar (bitta jarayon taxmini; takror — pdig: dedupe)
       runParentDigests().catch((err) => logger.error({ err }, 'Ota-onalar kunlik yakuni xatosi'));
+      // Ota-onalarga to'lov eslatmalari (before/over): reminders.sendTime kelgan maktablar; takror — FinanceReminderLog
+      runFinanceReminders().catch((err) => logger.error({ err }, "To'lov eslatmalari xatosi"));
     },
     { timezone: 'Asia/Tashkent' },
   );

@@ -210,6 +210,12 @@ const SEEDERS: Record<string, Seeder> = {
     total: 1,
     vat: 0,
   }),
+  financeReminderLogs: ({ sid, tag }) => ({
+    schoolId: sid,
+    studentId: oid(),
+    kind: 'before',
+    key: `fr:before:${tag}`,
+  }),
   // 'users' qadami uchun hujjat foydalanuvchilar sifatida alohida yaratiladi (seedUsers)
   users: () => ({}),
 };

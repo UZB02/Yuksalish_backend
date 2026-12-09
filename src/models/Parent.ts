@@ -12,6 +12,8 @@ export interface IParentNotifyPrefs {
   digest?: boolean;
   /** Imtihon natijasi */
   exams?: boolean;
+  /** To'lov eslatmalari (muddatdan oldin / muddat o'tgan). To'lov qabul qilindi/storno/qaytarish xabarlariga ta'sir QILMAYDI */
+  finance?: boolean;
 }
 
 export interface IParentTelegram {
@@ -68,6 +70,7 @@ const parentSchema = new Schema<IParent>(
       grades: { type: Boolean, default: true },
       digest: { type: Boolean, default: true },
       exams: { type: Boolean, default: true },
+      finance: { type: Boolean, default: true },
     },
     telegram: {
       // chatId tasodifan API ga chiqib ketmasligi uchun select:false

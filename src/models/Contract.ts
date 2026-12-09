@@ -29,6 +29,8 @@ export interface IContract {
   lastChargedAt: Date | null;
   /** Qayta hisob kutilayotgani belgisi (faqat KO'RSATISH uchun; eski hujjatlarda yo'q = null) */
   recalcPendingAt?: Date | null;
+  /** To'lovchi hujjatlari (PINFL/pasport), AES-GCM bilan shifrlangan (finance/pii.crypto). Har maydon select:false */
+  payerDoc?: { pinflEnc?: string | null; passportEnc?: string | null };
   createdBy: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
@@ -55,6 +57,10 @@ const contractSchema = new Schema<IContract>(
     version: { type: Number, default: 0 },
     lastChargedAt: { type: Date, default: null },
     recalcPendingAt: { type: Date, default: null },
+    payerDoc: {
+      pinflEnc: { type: String, default: null, select: false },
+      passportEnc: { type: String, default: null, select: false },
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true },
