@@ -50,4 +50,10 @@ until "${COMPOSE[@]}" exec -T api node -e \
 done
 
 "${COMPOSE[@]}" ps
+
+# Build keshi har deployda o'sadi (2026-12-10 da 29 GB ga yetgan): 5 GB gacha qisqartiriladi.
+# Faqat build keshi — volume (baza, fayllar) va ishlab turgan image'larga tegmaydi. Xato deployni to'xtatmaydi.
+echo "==> Build keshini tozalash (5 GB qoladi)"
+docker builder prune -af --reserved-space 5gb >/dev/null 2>&1 || echo "Ogohlantirish: build keshi tozalanmadi" >&2
+
 echo "Yangilash tugadi."
