@@ -131,6 +131,19 @@ const SEEDERS: Record<string, Seeder> = {
     dueAt: FUTURE,
     cleanupAt: FUTURE,
   }),
+  parentAnnouncements: ({ sid }) => ({
+    schoolId: sid,
+    authorId: oid(),
+    authorRole: 'school_admin',
+    audience: { type: 'school' },
+    title: 't',
+    body: 'b',
+  }),
+  parentAnnouncementReceipts: ({ sid }) => ({
+    schoolId: sid,
+    announcementId: oid(),
+    parentId: oid(),
+  }),
   parentLinks: ({ sid }) => ({ schoolId: sid, parentId: oid(), studentId: oid(), source: 'admin' }),
   photos: ({ sid }) => ({
     schoolId: sid,

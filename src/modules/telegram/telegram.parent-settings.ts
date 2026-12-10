@@ -11,7 +11,7 @@ import {
 /**
  * Ota-onalar boti `/sozlamalar`: xabar turlarini (davomat, baho, kunlik yakun, imtihon) yoqish/o'chirish — umumiy va
  * farzand bo'yicha, inline tugmalar. Faqat maktab sozlamasida ishlaydigan turlar ko'rsatiladi.
- * Callback data: `pn:<a|g|d|e|f>` (umumiy) | `pn:c:<linkId>` (farzand, davomat — eski) | `pn:c<g|d|e|f>:<linkId>` (farzand).
+ * Callback data: `pn:<a|g|d|e|f|n>` (umumiy) | `pn:c:<linkId>` (farzand, davomat — eski) | `pn:c<g|d|e|f>:<linkId>` (farzand).
  * Chat egasi serverda aniqlanadi (data'ga ishonilmaydi).
  */
 const on = (v: boolean) => (v ? '✅ yoqilgan' : '⛔ o‘chirilgan');
@@ -22,6 +22,7 @@ const LABEL: Record<PrefKey, string> = {
   digest: 'Kunlik yakun',
   exams: 'Imtihon natijalari',
   finance: 'To‘lov eslatmalari',
+  announcements: 'Maktab e‘lonlari (oddiy)',
 };
 const SHORT: Record<PrefKey, string> = {
   attendance: 'Davomat',
@@ -29,6 +30,7 @@ const SHORT: Record<PrefKey, string> = {
   digest: 'Yakun',
   exams: 'Imtihon',
   finance: 'To‘lov',
+  announcements: 'E‘lon',
 };
 const GENERAL: Record<string, PrefKey> = {
   a: 'attendance',
@@ -36,6 +38,7 @@ const GENERAL: Record<string, PrefKey> = {
   d: 'digest',
   e: 'exams',
   f: 'finance',
+  n: 'announcements',
 };
 const CODE: Record<PrefKey, string> = {
   attendance: 'a',
@@ -43,6 +46,7 @@ const CODE: Record<PrefKey, string> = {
   digest: 'd',
   exams: 'e',
   finance: 'f',
+  announcements: 'n',
 };
 const CHILD_PREFIX: Record<string, PrefKey> = {
   'pn:c:': 'attendance',
@@ -50,6 +54,7 @@ const CHILD_PREFIX: Record<string, PrefKey> = {
   'pn:cd:': 'digest',
   'pn:ce:': 'exams',
   'pn:cf:': 'finance',
+  'pn:cn:': 'announcements',
 };
 
 export async function settingsReply(parentId: string): Promise<BotReply> {
@@ -100,7 +105,7 @@ export async function handleParentCallback(c: IncomingCallback): Promise<Callbac
   const id = parent.id as string;
   const prefs = await getNotifyPrefs(id);
   try {
-    const general = /^pn:([agdef])$/.exec(c.data);
+    const general = /^pn:([agdefn])$/.exec(c.data);
     const childPrefix = Object.keys(CHILD_PREFIX).find((p) => c.data.startsWith(p));
     if (general) {
       const key = GENERAL[general[1] as string] as PrefKey;

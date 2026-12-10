@@ -18,6 +18,10 @@ export interface IParentTelegramOutbox {
   priority: number;
   lastError: string | null;
   dedupeKey?: string;
+  /** Ixtiyoriy inline klaviatura (qatorlar: {text, data|url}); yuborishda client.sendMessage ga uzatiladi */
+  replyMarkup?: ({ text: string; data: string } | { text: string; url: string })[][] | null;
+  /** Ixtiyoriy tashqi havola (e'lon: ParentAnnouncementReceipt id; yuborish natijasi shunga yoziladi) */
+  refId?: Types.ObjectId | null;
   sentAt: Date | null;
   /** sent/failed bo'lganda o'rnatiladi; TTL indeks shu bo'yicha tozalaydi */
   cleanupAt?: Date;
@@ -37,6 +41,8 @@ const schema = new Schema<IParentTelegramOutbox>(
     priority: { type: Number, default: 0 },
     lastError: { type: String, default: null },
     dedupeKey: { type: String },
+    replyMarkup: { type: Schema.Types.Mixed, default: undefined },
+    refId: { type: Schema.Types.ObjectId, default: undefined },
     sentAt: { type: Date, default: null },
     cleanupAt: { type: Date },
   },
@@ -45,6 +51,7 @@ const schema = new Schema<IParentTelegramOutbox>(
 
 schema.index({ status: 1, sendAfter: 1, priority: -1 });
 schema.index({ parentId: 1, status: 1 });
+schema.index({ refId: 1 }, { sparse: true });
 schema.index({ dedupeKey: 1 }, { unique: true, sparse: true });
 schema.index({ cleanupAt: 1 }, { expireAfterSeconds: 0 });
 

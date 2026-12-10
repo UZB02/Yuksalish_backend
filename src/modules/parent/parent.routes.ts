@@ -11,6 +11,8 @@ import { Parent } from '../../models/Parent';
 import { claimBody } from '../parent-auth/parent-auth.schema';
 import { toParentSelfDto } from '../parent-auth/parent.dto';
 import { parentCabinetService } from './parent.service';
+import { parentListQuery } from '../parent-announcements/announcements.schema';
+import { parentAnnouncementsService } from '../parent-announcements/parent-announcements.service';
 import {
   getNotifyPrefs,
   notifyPrefsPatch,
@@ -92,6 +94,47 @@ parentRouter.patch(
     const me = req.parent as NonNullable<typeof req.parent>;
     await setNotifyPrefs(me.id, req.body);
     ok(res, await getNotifyPrefs(me.id));
+  }),
+);
+
+// ---------- Maktab e'lonlari (receipt + ko'rinadigan farzand qoidasi; begona/withdrawn: bir xil 404) ----------
+const meId = (req: Request) => (req.parent as NonNullable<typeof req.parent>).id;
+const annIdParams = z.object({ id: objectIdSchema });
+
+parentRouter.get(
+  '/announcements',
+  validate({ query: parentListQuery }),
+  asyncHandler(async (req, res) => {
+    const { items, meta } = await parentAnnouncementsService.list(meId(req), req.query as never);
+    ok(res, items, meta);
+  }),
+);
+// '/unread-count' parametrli yo'ldan OLDIN
+parentRouter.get(
+  '/announcements/unread-count',
+  asyncHandler(async (req, res) => {
+    ok(res, { count: await parentAnnouncementsService.unreadCount(meId(req)) });
+  }),
+);
+parentRouter.get(
+  '/announcements/:id',
+  validate({ params: annIdParams }),
+  asyncHandler(async (req, res) => {
+    ok(res, await parentAnnouncementsService.get(meId(req), req.params.id as string));
+  }),
+);
+parentRouter.post(
+  '/announcements/:id/read',
+  validate({ params: annIdParams }),
+  asyncHandler(async (req, res) => {
+    ok(res, await parentAnnouncementsService.markRead(meId(req), req.params.id as string));
+  }),
+);
+parentRouter.post(
+  '/announcements/:id/ack',
+  validate({ params: annIdParams }),
+  asyncHandler(async (req, res) => {
+    ok(res, await parentAnnouncementsService.acknowledge(meId(req), req.params.id as string));
   }),
 );
 

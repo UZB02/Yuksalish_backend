@@ -2,7 +2,7 @@ import { Parent, type ParentLocale } from '../../models/Parent';
 import { ParentLink } from '../../models/ParentLink';
 import { listVisibleChildren, type ResolvedChild } from '../parent/parent.access';
 
-export type NotifyKind = 'attendance' | 'grades' | 'digest' | 'exams' | 'finance';
+export type NotifyKind = 'attendance' | 'grades' | 'digest' | 'exams' | 'finance' | 'announcements';
 
 export interface Recipient {
   parentId: string;

@@ -33,6 +33,8 @@ import { ClassModel } from '../../src/models/Class';
 import { ImportSession } from '../../src/models/ImportSession';
 import { Parent } from '../../src/models/Parent';
 import { ParentInvite } from '../../src/models/ParentInvite';
+import { ParentAnnouncement } from '../../src/models/ParentAnnouncement';
+import { ParentAnnouncementReceipt } from '../../src/models/ParentAnnouncementReceipt';
 import { ParentLink } from '../../src/models/ParentLink';
 import { ParentLoginToken } from '../../src/models/ParentLoginToken';
 import { ParentRefreshToken } from '../../src/models/ParentRefreshToken';
@@ -112,6 +114,8 @@ const ALL_MODELS: { init(): Promise<unknown>; deleteMany(f: object): PromiseLike
   ParentRefreshToken,
   ParentLoginToken,
   ParentTelegramOutbox,
+  ParentAnnouncement,
+  ParentAnnouncementReceipt,
   FinanceReminderLog,
   ParentNotifyJob,
   ParentGradeJob,

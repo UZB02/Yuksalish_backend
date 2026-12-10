@@ -155,6 +155,18 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
     roles: ['school_admin'],
   },
   {
+    key: 'parents.announce',
+    group: 'Ota-onalar',
+    label: "Ota-onalarga e'lon yuborish (butun maktab, sinflar, o'quvchilar)",
+    roles: ['school_admin'],
+  },
+  {
+    key: 'parents.announce.class',
+    group: 'Ota-onalar',
+    label: "Ota-onalarga e'lon yuborish (faqat o'zi sinf rahbari bo'lgan sinflar)",
+    roles: ['teacher'],
+  },
+  {
     key: 'finance.view',
     group: 'Moliya',
     label: "Moliya: qoldiq va tarixni ko'rish",

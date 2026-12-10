@@ -26,6 +26,7 @@ export interface IParentLink {
     digest?: boolean;
     exams?: boolean;
     finance?: boolean;
+    announcements?: boolean;
   };
   /** Moliya uchun poydevor (docs/OTA_ONA_REJA.md, 11) */
   isPayer: boolean;
@@ -51,6 +52,7 @@ const parentLinkSchema = new Schema<IParentLink>(
       digest: { type: Boolean, default: true },
       exams: { type: Boolean, default: true },
       finance: { type: Boolean, default: true },
+      announcements: { type: Boolean, default: true },
     },
     isPayer: { type: Boolean, default: false },
   },

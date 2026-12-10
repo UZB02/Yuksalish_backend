@@ -286,8 +286,8 @@ describe('xabar sozlamalari', () => {
   it('botda /sozlamalar va inline tugmalar; chat egasi serverda aniqlanadi', async () => {
     const { p, link } = await me(333);
     const r = await say(textMsg(333, '/sozlamalar'));
-    // ishlaydigan turlar (davomat, kunlik yakun, imtihon): umumiy 3 qator + farzand uchun 3 qator
-    expect(typeof r === 'object' && r?.keyboard?.length).toBe(6);
+    // ishlaydigan turlar (davomat, kunlik yakun, imtihon, e'lon): umumiy 4 qator + farzand uchun 4 qator
+    expect(typeof r === 'object' && r?.keyboard?.length).toBe(8);
     expect((r as { text: string }).text).toContain('Davomat xabarlari');
 
     const a = await handleParentCallback({ chatId: 333, chatType: 'private', data: 'pn:a' });

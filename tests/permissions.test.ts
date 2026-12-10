@@ -214,6 +214,8 @@ describe('Ruxsatlar (permissions)', () => {
       'exams.grade',
       'exams.results',
       'parents.manage',
+      'parents.announce',
+      'parents.announce.class',
       'finance.view',
       'finance.cash',
       'finance.manage',

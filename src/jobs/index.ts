@@ -11,6 +11,7 @@ import { runBlockReminders, runExamReminders } from '../modules/telegram/telegra
 import { runExamCandidatePurge } from '../modules/exams/sessions/candidates.service';
 import { runTimetablePurge } from '../modules/timetable/timetable.purge';
 import { runSchoolTrashPurge } from '../modules/schools/schools.delete';
+import { startAnnouncementWorker } from '../modules/parent-announcements/announcements.worker';
 import { startParentNotifyWorker } from '../modules/parent-notify/parent-notify.worker';
 import { runParentDigests } from '../modules/parent-notify/parent-notify.digest';
 import { runFinanceReminders } from '../modules/parent-notify/parent-notify.finance';
@@ -25,6 +26,8 @@ export function startJobs(): void {
   }
   // Ota-onalar davomat xabarlari: dueAt kelgan ishlarni har 15 s da (bitta jarayon taxmini)
   startParentNotifyWorker();
+  // Ota-onalarga e'lonlar: 'sending' e'lonlarni receipt va Telegram navbatiga yetkazish (har 10 s)
+  startAnnouncementWorker();
   // Har kuni 02:00 (Asia/Tashkent): barcha faol maktablar reytingini qayta hisoblash
   cron.schedule(
     '0 2 * * *',

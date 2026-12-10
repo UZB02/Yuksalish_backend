@@ -7,7 +7,14 @@ import { isId } from '../../utils/helpers';
 import { getFinanceSettings } from '../finance/finance.config';
 
 /** Ota-ona Telegram xabar turlari (`Parent.notifyPrefs` umumiy, `ParentLink.notify` farzand bo'yicha) */
-export const PREF_KEYS = ['attendance', 'grades', 'digest', 'exams', 'finance'] as const;
+export const PREF_KEYS = [
+  'attendance',
+  'grades',
+  'digest',
+  'exams',
+  'finance',
+  'announcements',
+] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 export type PrefFlags = Record<PrefKey, boolean>;
 
@@ -34,6 +41,7 @@ const childPatch = z
     digest: flag,
     exams: flag,
     finance: flag,
+    announcements: flag,
   })
   .strict()
   .refine((c) => PREF_KEYS.some((k) => c[k] !== undefined), {
@@ -47,6 +55,7 @@ export const notifyPrefsPatch = z
     digest: flag,
     exams: flag,
     finance: flag,
+    announcements: flag,
     children: z.array(childPatch).max(50).optional(),
   })
   .strict()
@@ -70,6 +79,8 @@ export function availableFor(k: ResolvedChild): PrefFlags {
     exams: s.showExams && s.examNotify,
     // Moliya moduli yoqilganligi (finance.enabled) getNotifyPrefs da qo'shimcha tekshiriladi
     finance: s.showFinance,
+    // E'lonlar bo'limi ota-onaga ko'rinadigan har maktabda (parents.enabled) ishlaydi
+    announcements: true,
   };
 }
 
@@ -79,6 +90,7 @@ const anyOf = (list: PrefFlags[]): PrefFlags => ({
   digest: list.some((a) => a.digest),
   exams: list.some((a) => a.exams),
   finance: list.some((a) => a.finance),
+  announcements: list.some((a) => a.announcements),
 });
 
 export async function getNotifyPrefs(parentId: string): Promise<NotifyPrefsDto> {
@@ -105,6 +117,7 @@ export async function getNotifyPrefs(parentId: string): Promise<NotifyPrefsDto> 
     digest: prefs?.digest !== false,
     exams: prefs?.exams !== false,
     finance: prefs?.finance !== false,
+    announcements: prefs?.announcements !== false,
     available: anyOf(avail),
     children: kids.map((k, i) => {
       const n = notifyOf.get(k.linkId);
@@ -118,6 +131,7 @@ export async function getNotifyPrefs(parentId: string): Promise<NotifyPrefsDto> 
         digest: n?.digest !== false,
         exams: n?.exams !== false,
         finance: n?.finance !== false,
+        announcements: n?.announcements !== false,
         available: avail[i] as PrefFlags,
       };
     }),

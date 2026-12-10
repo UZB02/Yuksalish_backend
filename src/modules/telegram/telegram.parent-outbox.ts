@@ -3,6 +3,7 @@ import { logger } from '../../core/logger';
 import { Parent } from '../../models/Parent';
 import { ParentTelegramOutbox } from '../../models/ParentTelegramOutbox';
 import { auditService } from '../audit/audit.service';
+import { recordAnnouncementDelivery } from '../parent-announcements/announcements.delivery';
 import { TelegramApiError } from './telegram.client';
 import { BATCH, CLEANUP_MS, MAX_ATTEMPTS, backoffMs, splitMessage } from './telegram.outbox';
 import { parentTelegramManager } from './telegram.parent-manager';
@@ -18,6 +19,10 @@ export interface ParentEnqueueItem {
   /** Eng erta yuborish vaqti (tungi soat yordamchisi: telegram.parent-quiet.ts) */
   sendAfter?: Date;
   priority?: number;
+  /** Inline klaviatura: faqat OXIRGI bo'lakka qo'yiladi (matn bo'linsa) */
+  replyMarkup?: ({ text: string; data: string } | { text: string; url: string })[][];
+  /** Yuborish natijasi yoziladigan tashqi id (e'lon receipt'i): faqat oxirgi bo'lakka */
+  refId?: string | Types.ObjectId;
 }
 
 function rowsFor(item: ParentEnqueueItem, chatId: number) {
@@ -33,6 +38,8 @@ function rowsFor(item: ParentEnqueueItem, chatId: number) {
     ...(item.dedupeKey
       ? { dedupeKey: parts.length > 1 ? `${item.dedupeKey}#${i + 1}` : item.dedupeKey }
       : {}),
+    ...(i === parts.length - 1 && item.replyMarkup ? { replyMarkup: item.replyMarkup } : {}),
+    ...(i === parts.length - 1 && item.refId ? { refId: item.refId } : {}),
   }));
 }
 
@@ -166,7 +173,10 @@ export async function processParentOutboxOnce(now: Date = new Date()): Promise<P
         continue;
       }
       try {
-        await client.sendMessage(m.chatId, m.text, { parseMode: m.parseMode });
+        await client.sendMessage(m.chatId, m.text, {
+          parseMode: m.parseMode,
+          ...(m.replyMarkup?.length ? { replyMarkup: m.replyMarkup } : {}),
+        });
         await ParentTelegramOutbox.updateOne(
           { _id: m._id },
           {
@@ -179,6 +189,7 @@ export async function processParentOutboxOnce(now: Date = new Date()): Promise<P
             $inc: { attempts: 1 },
           },
         );
+        await recordAnnouncementDelivery(m.refId, 'sent');
         result.sent++;
       } catch (err) {
         const e = err instanceof TelegramApiError ? err : null;
@@ -226,13 +237,14 @@ export async function processParentOutboxOnce(now: Date = new Date()): Promise<P
 }
 
 async function markFailed(id: Types.ObjectId, error: string, now: Date, inc = 0) {
-  await ParentTelegramOutbox.updateOne(
+  const row = await ParentTelegramOutbox.findOneAndUpdate(
     { _id: id },
     {
       $set: { status: 'failed', lastError: error, cleanupAt: new Date(now.getTime() + CLEANUP_MS) },
       ...(inc ? { $inc: { attempts: inc } } : {}),
     },
-  );
+  ).select('refId');
+  await recordAnnouncementDelivery(row?.refId, 'failed');
 }
 
 let timer: NodeJS.Timeout | null = null;

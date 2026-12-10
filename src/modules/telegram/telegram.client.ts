@@ -33,6 +33,14 @@ export interface InlineButton {
   data: string;
 }
 
+/** URL tugma (https) */
+export interface UrlButton {
+  text: string;
+  url: string;
+}
+
+export type KeyboardButton = InlineButton | UrlButton;
+
 /** Matn (HTML) va ixtiyoriy inline klaviatura (qatorlar bo'yicha) */
 export interface BotReply {
   text: string;
@@ -53,6 +61,8 @@ export interface IncomingCallback {
 export interface CallbackResult {
   answer?: string;
   edit?: BotReply;
+  /** Xabar matniga tegmay, faqat inline klaviaturani almashtiradi (xato bo'lsa jim) */
+  editKeyboard?: KeyboardButton[][];
 }
 
 /** Fayl yuborish: diskdagi fayl (ixtiyoriy bayt oralig'i, ikkala chegara ham kiritiladi). Oqim qayta urinishda qayta ochiladi */
@@ -66,6 +76,8 @@ export interface SendDocumentSource {
 
 export interface SendOptions {
   parseMode?: 'HTML' | 'MarkdownV2' | null;
+  /** Inline klaviatura (ixtiyoriy; berilmasa avvalgi xatti-harakat) */
+  replyMarkup?: KeyboardButton[][] | null;
 }
 
 /** Telegram API xatosi (client qatlami). network=true: Telegram ga yetib bo'lmadi */
@@ -131,10 +143,13 @@ function toApiError(err: unknown, token: string): TelegramApiError {
   return new TelegramApiError(scrub(msg), { network: true });
 }
 
-function toInlineKeyboard(rows: InlineButton[][]): InlineKeyboard {
+function toInlineKeyboard(rows: KeyboardButton[][]): InlineKeyboard {
   const kb = new InlineKeyboard();
   rows.forEach((row, i) => {
-    for (const b of row) kb.text(b.text, b.data);
+    for (const b of row) {
+      if ('url' in b) kb.url(b.text, b.url);
+      else kb.text(b.text, b.data);
+    }
     if (i < rows.length - 1) kb.row();
   });
   return kb;
@@ -170,6 +185,9 @@ export const grammyClientFactory: ClientFactory = (token) => {
         await bot.api.sendMessage(chatId, text, {
           ...(opts?.parseMode ? { parse_mode: opts.parseMode } : {}),
           link_preview_options: { is_disabled: true },
+          ...(opts?.replyMarkup?.length
+            ? { reply_markup: toInlineKeyboard(opts.replyMarkup) }
+            : {}),
         });
       } catch (err) {
         throw toApiError(err, token);
@@ -248,6 +266,15 @@ export const grammyClientFactory: ClientFactory = (token) => {
             } catch (err) {
               // Matn o'zgarmagan bo'lsa Telegram xato qaytaradi: e'tiborsiz
               if (!(err instanceof GrammyError && /not modified/i.test(err.description))) throw err;
+            }
+          }
+          if (res?.editKeyboard) {
+            try {
+              await ctx.editMessageReplyMarkup({
+                reply_markup: toInlineKeyboard(res.editKeyboard),
+              });
+            } catch {
+              // Xabar eskirgan/o'zgarmagan: jim
             }
           }
           await ctx.answerCallbackQuery(res?.answer ? { text: res.answer } : undefined);

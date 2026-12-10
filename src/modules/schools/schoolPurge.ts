@@ -33,6 +33,8 @@ import { ExamTopic } from '../../models/ExamTopic';
 import { ImportSession } from '../../models/ImportSession';
 import { LessonOverride } from '../../models/LessonOverride';
 import { OpeningImportSession } from '../../models/OpeningImportSession';
+import { ParentAnnouncement } from '../../models/ParentAnnouncement';
+import { ParentAnnouncementReceipt } from '../../models/ParentAnnouncementReceipt';
 import { ParentImportSession } from '../../models/ParentImportSession';
 import { ParentInvite } from '../../models/ParentInvite';
 import { ParentLink } from '../../models/ParentLink';
@@ -162,6 +164,12 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   // u boshqa maktablardagi farzandlarga ham bog'langan bo'lishi mumkin
   bySchool('parentInvites', 'Ota-ona taklif kodlari', ParentInvite),
   bySchool('parentLinks', "Ota-ona <-> o'quvchi bog'lanishlari", ParentLink),
+  bySchool(
+    'parentAnnouncementReceipts',
+    "Ota-onalarga e'lon yetkazilishlari",
+    ParentAnnouncementReceipt,
+  ),
+  bySchool('parentAnnouncements', "Ota-onalarga e'lonlar", ParentAnnouncement),
   bySchool('parentNotifyJobs', 'Ota-ona davomat xabari ishlari', ParentNotifyJob),
   bySchool('parentGradeJobs', 'Ota-ona baho xabari ishlari', ParentGradeJob),
   // Moliya (farzand yozuvlar -> ota yozuvlar). O'zgarmas modellar (jurnal, hisoblash, kelishuv) native o'chiriladi
