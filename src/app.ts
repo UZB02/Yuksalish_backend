@@ -19,6 +19,7 @@ import {
 import { sanitize } from './middlewares/sanitize';
 import { examClientRouter } from './modules/exam-client/exam-client.routes';
 import { parentRouter } from './modules/parent/parent.routes';
+import { parentImageRouter } from './modules/parent-announcements/announcements.images.public';
 import { parentAuthRouter } from './modules/parent-auth/parent-auth.routes';
 import { photosRouter } from './modules/photos/photos.routes';
 import { healthRouter } from './modules/health/health.routes';
@@ -75,6 +76,8 @@ export function createApp(): Express {
   app.use('/api/v1/exam-client', examClientIpLimiter, examClientLimiter, examClientRouter);
   // Ota-ona kabineti apiLimiter dan oldin: o'z limiterlari bilan (login: telefon+IP, activate: IP ...)
   app.use('/api/v1/parent-auth', parentAuthRouter);
+  // Imzoli e'lon rasmi: authenticateParent SIZ (img tegi token yubormaydi), parentRouter dan OLDIN; boshqa yo'llar next()
+  app.use('/api/v1/parent/announcements', parentImageRouter);
   app.use('/api/v1/parent', parentRouter);
   app.use('/api/v1', apiLimiter, apiRouter);
 

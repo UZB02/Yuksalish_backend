@@ -111,8 +111,18 @@ describe('ota-ona va admin tokenlari bir-birini rad etadi', () => {
     const sa = await login('sa');
     const sch = await login('sch');
 
+    // Imzoli e'lon rasmi QASDDAN tokensiz (img tegi token yubormaydi): imzo bo'yicha, har xatoda 404. Admin tokeni
+    // bu yo'lda hech narsa bermaydi (to'liq IDOR sinovlari: parent-announcement-images.test.ts)
+    const SIGNED_IMAGE = /^\/api\/v1\/parent\/announcements\/:annId\/images\/:imageId$/;
+    const signed = routes.filter((r) => SIGNED_IMAGE.test(r.path));
+    expect(signed).toHaveLength(1);
+    for (const h of [{}, bearer(sa.token), bearer(sch.token)]) {
+      expect((await fire(signed[0] as RouteInfo, h)).status).toBe(404);
+    }
     const parentRoutes = routes.filter(
-      (r) => r.path.startsWith('/api/v1/parent/') || r.path === '/api/v1/parent-auth/password',
+      (r) =>
+        (r.path.startsWith('/api/v1/parent/') || r.path === '/api/v1/parent-auth/password') &&
+        !SIGNED_IMAGE.test(r.path),
     );
     expect(parentRoutes.length).toBeGreaterThanOrEqual(3);
     for (const r of parentRoutes) {

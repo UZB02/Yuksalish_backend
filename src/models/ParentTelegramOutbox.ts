@@ -22,6 +22,10 @@ export interface IParentTelegramOutbox {
   replyMarkup?: ({ text: string; data: string } | { text: string; url: string })[][] | null;
   /** Ixtiyoriy tashqi havola (e'lon: ParentAnnouncementReceipt id; yuborish natijasi shunga yoziladi) */
   refId?: Types.ObjectId | null;
+  /** Ixtiyoriy: shu e'lonning rasmlari (R2). Yo'q = oddiy matn xabari */
+  mediaAnnId?: Types.ObjectId | null;
+  /** Rasm bosqichi (albom/rasm) yuborilgan vaqt: qayta urinishda albom takrorlanmaydi */
+  mediaSentAt?: Date | null;
   sentAt: Date | null;
   /** sent/failed bo'lganda o'rnatiladi; TTL indeks shu bo'yicha tozalaydi */
   cleanupAt?: Date;
@@ -43,6 +47,8 @@ const schema = new Schema<IParentTelegramOutbox>(
     dedupeKey: { type: String },
     replyMarkup: { type: Schema.Types.Mixed, default: undefined },
     refId: { type: Schema.Types.ObjectId, default: undefined },
+    mediaAnnId: { type: Schema.Types.ObjectId, default: undefined },
+    mediaSentAt: { type: Date, default: undefined },
     sentAt: { type: Date, default: null },
     cleanupAt: { type: Date },
   },

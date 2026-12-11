@@ -6,6 +6,8 @@ import { authenticate } from '../../middlewares/authenticate';
 import { authorize, requireAnyPermission } from '../../middlewares/authorize';
 import { tenant } from '../../middlewares/tenant';
 import { validate } from '../../middlewares/validate';
+import { announcementImagesService as images } from './announcements.images.service';
+import { sendImageBytes, uploadImage } from './announcements.images.storage';
 import { createBody, idParams, listQuery, recipientsQuery } from './announcements.schema';
 import { announcementsService as svc } from './announcements.service';
 
@@ -28,6 +30,37 @@ parentAnnouncementsRouter.use((_req, res, next) => {
 });
 
 const schoolOf = (req: { schoolId?: string }) => req.schoolId as string;
+
+// ---------- Rasmlar (`/:id` yo'llaridan OLDIN) ----------
+parentAnnouncementsRouter.post(
+  '/images',
+  uploadImage,
+  asyncHandler(async (req, res) => {
+    const f = (req as { file?: { path: string } }).file;
+    created(res, await images.upload(getCtx(req), schoolOf(req), f?.path));
+  }),
+);
+for (const [suffix, variant] of [
+  ['', 'full'],
+  ['/thumb', 'thumb'],
+] as const) {
+  parentAnnouncementsRouter.get(
+    `/images/:id${suffix}`,
+    validate({ params: idParams }),
+    asyncHandler(async (req, res) => {
+      const img = await images.getForAdmin(getCtx(req), schoolOf(req), req.params.id as string);
+      await sendImageBytes(res, img, variant, 'private, no-store');
+    }),
+  );
+}
+parentAnnouncementsRouter.delete(
+  '/images/:id',
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    await images.deletePending(getCtx(req), schoolOf(req), req.params.id as string);
+    ok(res, { deleted: true });
+  }),
+);
 
 parentAnnouncementsRouter.post(
   '/',

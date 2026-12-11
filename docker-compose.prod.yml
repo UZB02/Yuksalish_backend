@@ -52,6 +52,12 @@ services:
       EXAM_FILES_DIR: /data/exam-files
       EXAM_FILES_MAX_TOTAL_MB: ${EXAM_FILES_MAX_TOTAL_MB:-2048}
       EXAM_FILES_MIN_FREE_MB: ${EXAM_FILES_MIN_FREE_MB:-5120}
+      # E'lon rasmlari: MongoDB'da emas, shu papkada (nomli volume parent-images). mongodump (kunlik zaxira) ga KIRMAYDI:
+      # rasmlar zaxira botiga ketmaydi; volume serverdagi disk nusxasidan tashqari tiklanmaydi
+      PARENT_IMAGES_DIR: /data/parent-images
+      PARENT_IMAGES_MAX_TOTAL_MB: ${PARENT_IMAGES_MAX_TOTAL_MB:-10240}
+      PARENT_IMAGES_MIN_FREE_MB: ${PARENT_IMAGES_MIN_FREE_MB:-5120}
+      PARENT_IMAGES_SCHOOL_MONTHLY_MB: ${PARENT_IMAGES_SCHOOL_MONTHLY_MB:-500}
       REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
       CORS_ORIGINS: https://${ADMIN_DOMAIN:?ADMIN_DOMAIN .env da berilishi kerak}
       PUBLIC_CORS_ORIGINS: https://${PUBLIC_DOMAIN:?PUBLIC_DOMAIN .env da berilishi kerak}
@@ -73,6 +79,7 @@ services:
       - '${BACKUP_GID:-1000}'
     volumes:
       - exam-files:/data/exam-files
+      - parent-images:/data/parent-images
       - ${BACKUP_DIR:-/var/backups/yuksalish}:/data/backups:ro,Z
     healthcheck:
       # image da wget/curl yo'q (bookworm-slim) — node bilan tekshiramiz
@@ -120,5 +127,7 @@ volumes:
   mongo-data:
   # Imtihon test fayllari (vaqtinchalik, zaxiraga kirmaydi)
   exam-files:
+  # E'lon rasmlari (zaxiraga kirmaydi)
+  parent-images:
   caddy-data:
   caddy-config:

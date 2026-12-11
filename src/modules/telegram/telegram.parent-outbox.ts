@@ -4,6 +4,7 @@ import { Parent } from '../../models/Parent';
 import { ParentTelegramOutbox } from '../../models/ParentTelegramOutbox';
 import { auditService } from '../audit/audit.service';
 import { recordAnnouncementDelivery } from '../parent-announcements/announcements.delivery';
+import { deliverWithImages } from '../parent-announcements/announcements.media';
 import { TelegramApiError } from './telegram.client';
 import { BATCH, CLEANUP_MS, MAX_ATTEMPTS, backoffMs, splitMessage } from './telegram.outbox';
 import { parentTelegramManager } from './telegram.parent-manager';
@@ -23,6 +24,8 @@ export interface ParentEnqueueItem {
   replyMarkup?: ({ text: string; data: string } | { text: string; url: string })[][];
   /** Yuborish natijasi yoziladigan tashqi id (e'lon receipt'i): faqat oxirgi bo'lakka */
   refId?: string | Types.ObjectId;
+  /** E'lon rasmlari bor: yuborishda shu e'lonning rasmlari matndan oldin/caption bilan yuboriladi (faqat oxirgi bo'lak) */
+  mediaAnnId?: string | Types.ObjectId;
 }
 
 function rowsFor(item: ParentEnqueueItem, chatId: number) {
@@ -40,6 +43,7 @@ function rowsFor(item: ParentEnqueueItem, chatId: number) {
       : {}),
     ...(i === parts.length - 1 && item.replyMarkup ? { replyMarkup: item.replyMarkup } : {}),
     ...(i === parts.length - 1 && item.refId ? { refId: item.refId } : {}),
+    ...(i === parts.length - 1 && item.mediaAnnId ? { mediaAnnId: item.mediaAnnId } : {}),
   }));
 }
 
@@ -173,10 +177,18 @@ export async function processParentOutboxOnce(now: Date = new Date()): Promise<P
         continue;
       }
       try {
-        await client.sendMessage(m.chatId, m.text, {
-          parseMode: m.parseMode,
-          ...(m.replyMarkup?.length ? { replyMarkup: m.replyMarkup } : {}),
-        });
+        if (m.mediaAnnId) {
+          if ((await deliverWithImages(client, m)) === 'withdrawn') {
+            await markFailed(m._id, 'withdrawn', now);
+            result.failed++;
+            continue;
+          }
+        } else {
+          await client.sendMessage(m.chatId, m.text, {
+            parseMode: m.parseMode,
+            ...(m.replyMarkup?.length ? { replyMarkup: m.replyMarkup } : {}),
+          });
+        }
         await ParentTelegramOutbox.updateOne(
           { _id: m._id },
           {

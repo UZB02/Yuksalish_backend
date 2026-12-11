@@ -11,6 +11,7 @@ import { runBlockReminders, runExamReminders } from '../modules/telegram/telegra
 import { runExamCandidatePurge } from '../modules/exams/sessions/candidates.service';
 import { runTimetablePurge } from '../modules/timetable/timetable.purge';
 import { runSchoolTrashPurge } from '../modules/schools/schools.delete';
+import { runParentImageCleanup } from '../modules/parent-announcements/announcements.images.service';
 import { startAnnouncementWorker } from '../modules/parent-announcements/announcements.worker';
 import { startParentNotifyWorker } from '../modules/parent-notify/parent-notify.worker';
 import { runParentDigests } from '../modules/parent-notify/parent-notify.digest';
@@ -64,6 +65,18 @@ export function startJobs(): void {
     () => {
       void runTimetablePurge();
       runExamCandidatePurge().catch((err) => logger.error({ err }, 'Nomzod PII tozalash xatosi'));
+    },
+    { timezone: 'Asia/Tashkent' },
+  );
+  // Har soat (:41): e'lon rasmlari: 24 soatdan eski bog'lanmaganlar va muddati o'tganlar (fayl + hujjat)
+  cron.schedule(
+    '41 * * * *',
+    () => {
+      runParentImageCleanup()
+        .then((r) => {
+          if (r.pending || r.expired) logger.info(r, "E'lon rasmlari tozalandi");
+        })
+        .catch((err) => logger.error({ err }, "E'lon rasmlarini tozalash xatosi"));
     },
     { timezone: 'Asia/Tashkent' },
   );

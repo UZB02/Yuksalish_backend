@@ -48,6 +48,15 @@ export const createBody = z.object({
     ])
     .optional(),
   audience: audienceSchema,
+  /** Oldindan yuklangan (pending) rasmlar, tartib bilan; <= 10, takrorsiz. preview:true da tekshirilmaydi */
+  imageIds: z
+    .array(objectIdSchema)
+    .max(10, "E'longa ko'pi bilan 10 ta rasm qo'shish mumkin")
+    .refine((a) => new Set(a.map((x) => x.toLowerCase())).size === a.length, {
+      message: 'Rasmlar takrorlanmasligi kerak',
+    })
+    .transform((a) => a.map((x) => x.toLowerCase()))
+    .optional(),
   /** true: hech narsa saqlanmaydi, faqat {recipients, withTelegram, withoutTelegram} */
   preview: z.boolean().default(false),
 });

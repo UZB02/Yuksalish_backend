@@ -139,6 +139,18 @@ const SEEDERS: Record<string, Seeder> = {
     title: 't',
     body: 'b',
   }),
+  parentAnnouncementImages: ({ sid, tag }) => ({
+    schoolId: sid,
+    storageName: tag
+      .replace(/[^0-9a-f]/g, 'b')
+      .padEnd(32, 'b')
+      .slice(0, 32),
+    thumbName: tag
+      .replace(/[^0-9a-f]/g, 'c')
+      .padEnd(32, 'c')
+      .slice(0, 32),
+    createdBy: oid(),
+  }),
   parentAnnouncementReceipts: ({ sid }) => ({
     schoolId: sid,
     announcementId: oid(),

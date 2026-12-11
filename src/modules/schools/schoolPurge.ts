@@ -22,6 +22,7 @@ import { ClassSubject } from '../../models/ClassSubject';
 import { ExamAsset } from '../../models/ExamAsset';
 import { ExamFile } from '../../models/ExamFile';
 import { removeBytes } from '../exams/filetest/filetest.storage';
+import { removeImageBytes } from '../parent-announcements/announcements.images.storage';
 import { ExamAttempt } from '../../models/ExamAttempt';
 import { ExamAttemptArchive } from '../../models/ExamAttemptArchive';
 import { ExamEntryCode } from '../../models/ExamEntryCode';
@@ -34,6 +35,7 @@ import { ImportSession } from '../../models/ImportSession';
 import { LessonOverride } from '../../models/LessonOverride';
 import { OpeningImportSession } from '../../models/OpeningImportSession';
 import { ParentAnnouncement } from '../../models/ParentAnnouncement';
+import { ParentAnnouncementImage } from '../../models/ParentAnnouncementImage';
 import { ParentAnnouncementReceipt } from '../../models/ParentAnnouncementReceipt';
 import { ParentImportSession } from '../../models/ParentImportSession';
 import { ParentInvite } from '../../models/ParentInvite';
@@ -170,6 +172,20 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
     ParentAnnouncementReceipt,
   ),
   bySchool('parentAnnouncements', "Ota-onalarga e'lonlar", ParentAnnouncement),
+  {
+    ...bySchool(
+      'parentAnnouncementImages',
+      "Ota-onalarga e'lon rasmlari (yozuv va diskdagi baytlar)",
+      ParentAnnouncementImage,
+    ),
+    // Baytlar diskda: yozuvlar o'chishidan oldin fayllar o'chiriladi
+    beforeDelete: async (filter) => {
+      const docs = await ParentAnnouncementImage.find(filter)
+        .select('storageName thumbName')
+        .lean();
+      for (const d of docs) await removeImageBytes(d);
+    },
+  },
   bySchool('parentNotifyJobs', 'Ota-ona davomat xabari ishlari', ParentNotifyJob),
   bySchool('parentGradeJobs', 'Ota-ona baho xabari ishlari', ParentGradeJob),
   // Moliya (farzand yozuvlar -> ota yozuvlar). O'zgarmas modellar (jurnal, hisoblash, kelishuv) native o'chiriladi

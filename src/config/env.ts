@@ -67,6 +67,15 @@ const schema = z.object({
   // Papka jami hajmi (MB) va diskda qolishi shart bo'lgan bo'sh joy (MB): kam bo'lsa yuklash rad etiladi
   EXAM_FILES_MAX_TOTAL_MB: z.coerce.number().int().min(1).default(2048),
   EXAM_FILES_MIN_FREE_MB: z.coerce.number().int().min(0).default(5120),
+  // E'lon rasmlari (docs/ELON_RASM_REJA.md): baytlar MongoDB'da emas, shu papkada (docker: parent-images volume). Bo'sh bo'lsa: ./data/parent-images
+  PARENT_IMAGES_DIR: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().trim().max(500).optional(),
+  ),
+  // Papka jami (MB), diskda qolishi shart bo'lgan bo'sh joy (MB) va maktab uchun oylik (Toshkent oyi) yuklash hajmi (MB)
+  PARENT_IMAGES_MAX_TOTAL_MB: z.coerce.number().int().min(1).default(10240),
+  PARENT_IMAGES_MIN_FREE_MB: z.coerce.number().int().min(0).default(5120),
+  PARENT_IMAGES_SCHOOL_MONTHLY_MB: z.coerce.number().int().min(1).default(500),
 });
 
 const parsed = schema.safeParse(process.env);

@@ -1,5 +1,13 @@
 import { createReadStream } from 'fs';
-import { Bot, GrammyError, HttpError, InlineKeyboard, InputFile, Keyboard } from 'grammy';
+import {
+  Bot,
+  GrammyError,
+  HttpError,
+  InlineKeyboard,
+  InputFile,
+  InputMediaBuilder,
+  Keyboard,
+} from 'grammy';
 import { env } from '../../config/env';
 import { logger } from '../../core/logger';
 
@@ -74,6 +82,13 @@ export interface SendDocumentSource {
   end?: number;
 }
 
+/** Rasm manbai: Telegram file_id yoki diskdagi fayl yo'li */
+export type PhotoSource = { fileId: string } | { path: string };
+
+export interface SendPhotoOptions extends SendOptions {
+  caption?: string;
+}
+
 export interface SendOptions {
   parseMode?: 'HTML' | 'MarkdownV2' | null;
   /** Inline klaviatura (ixtiyoriy; berilmasa avvalgi xatti-harakat) */
@@ -113,6 +128,14 @@ export interface TelegramClient {
   sendMessage(chatId: number, text: string, opts?: SendOptions): Promise<void>;
   /** Fayl yuboradi (faqat zaxira boti ishlatadi). Ixtiyoriy: boshqa botlar chaqirmaydi */
   sendDocument?(chatId: number, doc: SendDocumentSource, caption?: string): Promise<void>;
+  /** Rasm yuboradi; Telegram saqlagan eng katta o'lchamdagi file_id qaytadi. Ixtiyoriy: faqat e'lon rasmlari */
+  sendPhoto?(
+    chatId: number,
+    photo: PhotoSource,
+    opts?: SendPhotoOptions,
+  ): Promise<{ fileId: string }>;
+  /** Albom (2-10 rasm; caption va tugmasiz). Har rasm uchun file_id (kirish tartibida) qaytadi. Ixtiyoriy */
+  sendMediaGroup?(chatId: number, items: PhotoSource[]): Promise<string[]>;
   /** Long polling ni boshlaydi; getMe tayyor bo'lgach qaytadi. Keyingi halokatli xato onFatal ga */
   start(
     onMessage: (m: IncomingMessage) => Promise<string | BotReply | null>,
@@ -166,6 +189,15 @@ function replyMarkupOf(r: BotReply) {
   return {};
 }
 
+const photoInput = (p: PhotoSource) =>
+  'fileId' in p ? p.fileId : new InputFile(() => createReadStream(p.path), 'photo.jpg');
+
+/** Eng katta o'lchamdagi PhotoSize file_id si */
+function largestFileId(photo: { file_id: string; width: number; height: number }[] | undefined) {
+  if (!photo?.length) throw new TelegramApiError('Telegram rasm javobi bo‘sh', { network: false });
+  return photo.reduce((a, b) => (b.width * b.height >= a.width * a.height ? b : a)).file_id;
+}
+
 export const grammyClientFactory: ClientFactory = (token) => {
   if (env.isTest) {
     throw new Error('Test muhitida haqiqiy Telegram klienti ishlatilmaydi');
@@ -193,9 +225,37 @@ export const grammyClientFactory: ClientFactory = (token) => {
         throw toApiError(err, token);
       }
     },
+    async sendPhoto(chatId, photo, opts) {
+      try {
+        const msg = await bot.api.sendPhoto(chatId, photoInput(photo), {
+          ...(opts?.caption ? { caption: opts.caption } : {}),
+          ...(opts?.parseMode ? { parse_mode: opts.parseMode } : {}),
+          ...(opts?.replyMarkup?.length
+            ? { reply_markup: toInlineKeyboard(opts.replyMarkup) }
+            : {}),
+        });
+        return { fileId: largestFileId(msg.photo) };
+      } catch (err) {
+        throw err instanceof TelegramApiError ? err : toApiError(err, token);
+      }
+    },
+    async sendMediaGroup(chatId, items) {
+      try {
+        const msgs = await bot.api.sendMediaGroup(
+          chatId,
+          items.map((i) => InputMediaBuilder.photo(photoInput(i))),
+        );
+        return msgs.map((m) => largestFileId('photo' in m ? m.photo : undefined));
+      } catch (err) {
+        throw err instanceof TelegramApiError ? err : toApiError(err, token);
+      }
+    },
     async sendDocument(chatId, doc, caption) {
       try {
-        const range = doc.start !== undefined && doc.end !== undefined ? { start: doc.start, end: doc.end } : {};
+        const range =
+          doc.start !== undefined && doc.end !== undefined
+            ? { start: doc.start, end: doc.end }
+            : {};
         await bot.api.sendDocument(
           chatId,
           new InputFile(() => createReadStream(doc.path, range), doc.filename),

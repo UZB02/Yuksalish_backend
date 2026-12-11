@@ -1,6 +1,7 @@
 import { env } from '../../config/env';
 import { logger } from '../../core/logger';
 import { ParentAnnouncement, type ParentAnnouncementDoc } from '../../models/ParentAnnouncement';
+import { ParentAnnouncementImage } from '../../models/ParentAnnouncementImage';
 import { ParentAnnouncementReceipt } from '../../models/ParentAnnouncementReceipt';
 import { ParentTelegramOutbox } from '../../models/ParentTelegramOutbox';
 import { School } from '../../models/School';
@@ -51,7 +52,7 @@ export async function cancelAnnouncementDelivery(announcementId: string): Promis
 async function processChunk(
   ann: ParentAnnouncementDoc,
   chunk: AnnouncementRecipient[],
-  ctx: { schoolName: string; sendAfter: Date; botOn: boolean },
+  ctx: { schoolName: string; sendAfter: Date; botOn: boolean; hasImages: boolean },
 ): Promise<void> {
   const annId = ann.id as string;
   const docs = chunk.map((r) => ({
@@ -97,6 +98,7 @@ async function processChunk(
       sendAfter: ctx.sendAfter,
       replyMarkup: announcementKeyboard(r.locale, rc.id as string, annId),
       refId: rc._id,
+      ...(ctx.hasImages ? { mediaAnnId: ann._id } : {}),
     });
   }
   await enqueueParentMessages(items);
@@ -131,13 +133,20 @@ async function processOne(ann: ParentAnnouncementDoc): Promise<void> {
   const cache = new VisibleCache();
   const recipients = await resolveRecipients(schoolId, ann.audience, ann.importance, cache);
   const botOn = parentTelegramManager.isRunning();
+  const hasImages =
+    botOn && !!(await ParentAnnouncementImage.exists({ announcementId: ann._id, status: 'ready' }));
   for (let i = 0; i < recipients.length; i += CHUNK) {
     const cur = await ParentAnnouncement.findById(annId).select('status').lean();
     if (!cur || cur.status === 'withdrawn') {
       await cancelAnnouncementDelivery(annId);
       return;
     }
-    await processChunk(ann, recipients.slice(i, i + CHUNK), { schoolName, sendAfter, botOn });
+    await processChunk(ann, recipients.slice(i, i + CHUNK), {
+      schoolName,
+      sendAfter,
+      botOn,
+      hasImages,
+    });
   }
   const stats = (await announcementStats(schoolId, [annId])).get(annId);
   // Yakuniy holat: shu orada qaytarib olingan bo'lsa 'withdrawn' qoladi (shartli yangilash)

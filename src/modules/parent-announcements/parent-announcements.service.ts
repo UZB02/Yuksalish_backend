@@ -8,6 +8,8 @@ import {
 import { clock } from '../../utils/clock';
 import { isId } from '../../utils/helpers';
 import { childNotFound, listVisibleChildren, type ResolvedChild } from '../parent/parent.access';
+import { readyImagesByAnnouncement, type ImageRef } from './announcements.images.service';
+import { signedImageUrl } from './announcements.images.signed';
 
 /**
  * Ota-ona e'lonlari. IZOLYATSIYA: har so'rovda receipt.parentId == men VA receipt.linkIds ∩ ko'rinadigan
@@ -62,12 +64,30 @@ function toDto(
   kids: ResolvedChild[],
   now: Date,
   full: boolean,
+  images: ImageRef[] = [],
+  parentId = '',
 ) {
+  const annId = String(a._id);
   const classIds = new Set((a.audience.classIds ?? []).map(String));
   return {
     id: String(a._id),
     title: a.title,
     ...(full ? { body: a.body } : { excerpt: excerpt(a.body) }),
+    // Batafsilda: imzolangan URL'lar (10 daqiqa); ro'yxatda: soni va birinchi rasm eskizi
+    ...(full
+      ? {
+          images: images.map((i) => ({
+            id: i.id,
+            w: i.w,
+            h: i.h,
+            url: signedImageUrl(parentId, annId, i.id, 'full', now),
+            thumbUrl: signedImageUrl(parentId, annId, i.id, 'thumb', now),
+          })),
+        }
+      : {
+          imageCount: images.length,
+          thumbUrl: images[0] ? signedImageUrl(parentId, annId, images[0].id, 'thumb', now) : null,
+        }),
     importance: a.importance,
     schoolName: kids[0]?.schoolName ?? null,
     /** Kimga: butun maktab / sinf(lar) / (tanlangan) o'quvchilar; faqat shu ota-onaning farzandlari ko'rsatiladi */
@@ -91,6 +111,10 @@ function toDto(
     ackAt: r.ackAt,
   };
 }
+
+const annImages = async (v: VisibleAnnouncement) =>
+  (await readyImagesByAnnouncement([String(v.announcement._id)])).get(String(v.announcement._id)) ??
+  [];
 
 export const parentAnnouncementsService = {
   async list(
@@ -139,9 +163,10 @@ export const parentAnnouncementsService = {
       items: (ReceiptLean & { a: ParentAnnouncementDoc })[];
       total: { n: number }[];
     };
+    const imgs = await readyImagesByAnnouncement(facet.items.map((row) => String(row.a._id)));
     const items = facet.items.map((row) => {
       const kids = row.linkIds.flatMap((l) => byLink.get(String(l)) ?? []);
-      return toDto(row.a, row, kids, now, false);
+      return toDto(row.a, row, kids, now, false, imgs.get(String(row.a._id)) ?? [], parentId);
     });
     return { items, meta: buildMeta(q.page, q.limit, facet.total[0]?.n ?? 0) };
   },
@@ -182,7 +207,15 @@ export const parentAnnouncementsService = {
   async get(parentId: string, id: string) {
     const v = await findVisible(parentId, id);
     if (!v) throw childNotFound();
-    return toDto(v.announcement, v.receipt, v.kids, clock.now(), true);
+    return toDto(
+      v.announcement,
+      v.receipt,
+      v.kids,
+      clock.now(),
+      true,
+      await annImages(v),
+      parentId,
+    );
   },
 
   /** O'qildi (idempotent: birinchi vaqt saqlanadi) */
@@ -195,14 +228,22 @@ export const parentAnnouncementsService = {
       { $set: { readAt: now } },
     );
     const receipt = res.modifiedCount ? { ...v.receipt, readAt: now } : v.receipt;
-    return toDto(v.announcement, receipt, v.kids, now, true);
+    return toDto(v.announcement, receipt, v.kids, now, true, await annImages(v), parentId);
   },
 
   /** Tanishdim (o'qilmagan bo'lsa o'qilgan ham deb belgilanadi; idempotent) */
   async acknowledge(parentId: string, id: string) {
     const v = await findVisible(parentId, id);
     if (!v) throw childNotFound();
-    return toDto(v.announcement, await ackReceipt(v.receipt), v.kids, clock.now(), true);
+    return toDto(
+      v.announcement,
+      await ackReceipt(v.receipt),
+      v.kids,
+      clock.now(),
+      true,
+      await annImages(v),
+      parentId,
+    );
   },
 };
 

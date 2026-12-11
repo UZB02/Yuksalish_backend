@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { AppError } from '../../core/errors';
 import type { Ctx } from '../../core/context';
 import { buildMeta, skipOf } from '../../core/pagination';
@@ -21,6 +22,13 @@ import {
   type AnnounceScope,
 } from './announcements.audience';
 import type { CreateBody } from './announcements.schema';
+import {
+  bindImages,
+  readyImagesByAnnouncement,
+  scheduleWithdrawnImages,
+  unbindImages,
+  type ImageRef,
+} from './announcements.images.service';
 import { announcementStats } from './announcements.stats';
 import { cancelAnnouncementDelivery, kickAnnouncements } from './announcements.worker';
 
@@ -37,6 +45,7 @@ async function toDto(
   a: ParentAnnouncementDoc,
   stats: Map<string, unknown>,
   names: Map<string, string>,
+  images: Map<string, ImageRef[]>,
 ) {
   const id = a.id as string;
   return {
@@ -59,6 +68,7 @@ async function toDto(
     withdrawnAt: a.withdrawnAt,
     createdAt: a.createdAt,
     stats: stats.get(id),
+    images: images.get(id) ?? [],
   };
 }
 
@@ -69,7 +79,7 @@ async function present(schoolId: string, list: ParentAnnouncementDoc[]) {
   );
   const classIds = [...new Set(list.flatMap((a) => a.audience.classIds.map(String)))];
   const userIds = [...new Set(list.map((a) => String(a.authorId)))];
-  const [classes, users] = await Promise.all([
+  const [classes, users, images] = await Promise.all([
     classIds.length
       ? ClassModel.find({ _id: { $in: classIds }, schoolId })
           .select('name')
@@ -78,12 +88,13 @@ async function present(schoolId: string, list: ParentAnnouncementDoc[]) {
     User.find({ _id: { $in: userIds } })
       .select('fullName')
       .lean(),
+    readyImagesByAnnouncement(list.map((a) => a.id as string)),
   ]);
   const names = new Map<string, string>([
     ...classes.map((c) => [String(c._id), c.name] as [string, string]),
     ...users.map((u) => [`u:${String(u._id)}`, u.fullName] as [string, string]),
   ]);
-  return Promise.all(list.map((a) => toDto(a, stats, names)));
+  return Promise.all(list.map((a) => toDto(a, stats, names, images)));
 }
 
 async function requireEnabled(schoolId: string) {
@@ -141,19 +152,30 @@ export const announcementsService = {
         `Bir kunda ko'pi bilan ${MAX_ANNOUNCEMENTS_PER_DAY} ta e'lon yuborish mumkin`,
       );
     }
-    const doc = await ParentAnnouncement.create({
-      schoolId,
-      authorId: ctx.actor.id,
-      authorRole: ctx.actor.role,
-      audience,
-      title: body.title,
-      body: body.body,
-      importance: body.importance,
-      expiresAt: body.expiresAt ?? null,
-      status: 'sending',
-      // Kunlik limit Toshkent kuni bo'yicha: vaqt manbai yagona (clock)
-      createdAt: now,
-    });
+    // Rasmlar e'londan OLDIN atomik bog'lanadi (parallel ikki e'lon bir rasmni ololmaydi); e'lon yaratilmasa qaytariladi
+    const announcementId = new Types.ObjectId();
+    const imageIds = body.imageIds ?? [];
+    await bindImages(schoolId, ctx.actor.id, announcementId, imageIds, now);
+    let doc: ParentAnnouncementDoc;
+    try {
+      doc = await ParentAnnouncement.create({
+        _id: announcementId,
+        schoolId,
+        authorId: ctx.actor.id,
+        authorRole: ctx.actor.role,
+        audience,
+        title: body.title,
+        body: body.body,
+        importance: body.importance,
+        expiresAt: body.expiresAt ?? null,
+        status: 'sending',
+        // Kunlik limit Toshkent kuni bo'yicha: vaqt manbai yagona (clock)
+        createdAt: now,
+      });
+    } catch (e) {
+      await unbindImages(announcementId);
+      throw e;
+    }
     await auditService.log({
       userId: ctx.actor.id,
       schoolId,
@@ -167,6 +189,7 @@ export const announcementsService = {
         classCount: audience.classIds.length,
         studentCount: audience.studentIds.length,
         expiresAt: doc.expiresAt,
+        imageCount: imageIds.length,
       },
       ip: ctx.ip,
     });
@@ -270,6 +293,7 @@ export const announcementsService = {
     );
     if (!res.modifiedCount) throw AppError.conflict("E'lon allaqachon qaytarib olingan");
     await cancelAnnouncementDelivery(a.id as string);
+    await scheduleWithdrawnImages(a._id);
     await auditService.log({
       userId: ctx.actor.id,
       schoolId,

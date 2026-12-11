@@ -4,7 +4,9 @@ import {
   type BotInfo,
   type ClientFactory,
   type CommandScope,
+  type PhotoSource,
   type SendDocumentSource,
+  type SendPhotoOptions,
   type SendOptions,
   type TelegramClient,
 } from '../../src/modules/telegram/telegram.client';
@@ -44,6 +46,17 @@ export interface Sent {
   opts?: SendOptions;
 }
 
+/** sendPhoto / sendMediaGroup chaqiruvlari (e'lon rasmlari) */
+export interface SentPhoto {
+  chatId: number;
+  photo: PhotoSource;
+  opts?: SendPhotoOptions;
+}
+export interface SentAlbum {
+  chatId: number;
+  items: PhotoSource[];
+}
+
 /** Tarmoqqa chiqmaydigan soxta Telegram */
 export class FakeTelegram {
   sent: Sent[] = [];
@@ -67,6 +80,23 @@ export class FakeTelegram {
   failStart: Error | null = null;
   /** Keyingi sendMessage chaqiruvlari uchun xatolar navbati (null = muvaffaqiyat) */
   sendErrors: (Error | null)[] = [];
+  photos: SentPhoto[] = [];
+  albums: SentAlbum[] = [];
+  /** Keyingi sendPhoto / sendMediaGroup chaqiruvlari uchun xatolar navbati (null = muvaffaqiyat) */
+  photoErrors: (Error | null)[] = [];
+  albumErrors: (Error | null)[] = [];
+  /** Shu file_id lar rad etiladi (400 wrong file identifier) */
+  badFileIds = new Set<string>();
+  private fileSeq = 0;
+  private newFileId = () => `tgfile-${++this.fileSeq}`;
+  private checkIds(items: PhotoSource[]) {
+    for (const i of items) {
+      if ('fileId' in i && this.badFileIds.has(i.fileId))
+        throw new TelegramApiError('Bad Request: wrong file identifier/HTTP URL specified', {
+          code: 400,
+        });
+    }
+  }
 
   factory: ClientFactory = (token) => {
     const client: TelegramClient = {
@@ -80,6 +110,20 @@ export class FakeTelegram {
         const err = this.sendErrors.shift();
         if (err) throw err;
         this.sent.push({ token, chatId, text, opts });
+      },
+      sendPhoto: async (chatId, photo, opts) => {
+        const err = this.photoErrors.shift();
+        if (err) throw err;
+        this.checkIds([photo]);
+        this.photos.push({ chatId, photo, opts });
+        return { fileId: 'fileId' in photo ? photo.fileId : this.newFileId() };
+      },
+      sendMediaGroup: async (chatId, items) => {
+        const err = this.albumErrors.shift();
+        if (err) throw err;
+        this.checkIds(items);
+        this.albums.push({ chatId, items });
+        return items.map((i) => ('fileId' in i ? i.fileId : this.newFileId()));
       },
       sendDocument: async (chatId: number, doc: SendDocumentSource, caption?: string) => {
         await this.beforeDoc?.(++this.docCalls);
