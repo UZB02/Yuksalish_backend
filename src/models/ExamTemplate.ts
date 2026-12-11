@@ -70,6 +70,21 @@ export interface IExamBlock {
   fileTest?: Record<string, unknown> | null;
   /** Fayl rejimiga o'tganda saqlab qo'yilgan savollar banki maqsadi (bank rejimiga qaytganda tiklanadi) */
   bankTarget?: number | null;
+  /** Blok ichidagi guruhlar (o'qituvchi o'tayotgan mavzu bo'yicha). Eski hujjatlarda yo'q (= false / true / []) */
+  groupsEnabled?: boolean;
+  /** true: guruhlarda savollar soni teng (targetCount) bo'lishi shart */
+  groupsEqual?: boolean;
+  groups?: IBlockGroup[];
+  /** groups yozuvlari uchun optimistik versiya (poyga himoyasi); eski hujjatlarda yo'q (= 0) */
+  groupsRev?: number;
+}
+
+/** Blok guruhi: FAQAT blok ichida yashaydi. memberKeys = ExamSession.participants[].key */
+export interface IBlockGroup {
+  groupId: string;
+  name: string;
+  teacherId: Types.ObjectId | null;
+  memberKeys: string[];
 }
 
 export interface IExamTemplate {
@@ -125,6 +140,23 @@ export const blocksField = {
         content: { type: String, enum: BLOCK_CONTENTS, default: 'bank' },
         fileTest: { type: Schema.Types.Mixed, default: null },
         bankTarget: { type: Number, default: null },
+        groupsEnabled: { type: Boolean, default: false },
+        groupsEqual: { type: Boolean, default: true },
+        groups: {
+          type: [
+            new Schema(
+              {
+                groupId: { type: String, required: true },
+                name: { type: String, required: true },
+                teacherId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+                memberKeys: { type: [String], default: [] },
+              },
+              { _id: false },
+            ),
+          ],
+          default: [],
+        },
+        groupsRev: { type: Number, default: 0 },
       },
       { _id: false },
     ),

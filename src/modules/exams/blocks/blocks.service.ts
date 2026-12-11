@@ -19,7 +19,13 @@ import { importService, type CommitBody } from '../import/import.service';
 import { questionsService } from '../questions.service';
 import { loadTopic, topicsService } from '../topics.service';
 import { findSession, isCreator } from '../sessions/sessions.service';
-import { blockQuestionCount, effectiveItems, normalizeBlocks, type NBlock } from './blocks.core';
+import {
+  blockMaxQuestionCount,
+  blockQuestionCount,
+  effectiveItems,
+  normalizeBlocks,
+  type NBlock,
+} from './blocks.core';
 import { MAX_POOL } from '../sessions/templates.service';
 import { examManualIds, rulePoolSize } from './blocks.pool';
 import { notifyAllBlocksReady, remindBlocksNow } from '../../telegram/telegram.exams';
@@ -29,8 +35,13 @@ import { fileTestSummary } from '../filetest/filetest.core';
 type Actor = Ctx['actor'];
 const oid = (s: string) => new Types.ObjectId(s);
 
+/** Guruhli blokda savol/qoida qaysi guruhga qo'shilishi (null/yo'q = butun blok yoki o'qituvchining o'z guruhi) */
+export const groupIdField = z
+  .string()
+  .regex(/^[0-9a-f]{24}$/)
+  .nullish();
 export const addQuestionsBody = z
-  .object({ questionIds: z.array(objectIdSchema).min(1).max(100) })
+  .object({ questionIds: z.array(objectIdSchema).min(1).max(100), groupId: groupIdField })
   .strict();
 export const readyBody = z.object({ ready: z.boolean() }).strict();
 
@@ -127,12 +138,23 @@ async function questionList(
   schoolId: string,
   b: NBlock,
   canRemoveOf: (addedBy: string | null) => boolean,
+  /** Guruhli blok: ko'rinadigan guruhlar (o'qituvchi faqat o'zinikini ko'radi); yo'q = hammasi */
+  groupVisible?: (groupId: string | null) => boolean,
 ) {
   const owner = new Map<string, string | null>(); // qid -> contributor id | null (tuzuvchi)
+  const qgroup = new Map<string, string | null>();
+  const gname = new Map(b.groups.map((g) => [g.groupId, g.name]));
   for (const it of b.items) {
     if (it.kind === 'manual') for (const q of it.questionIds ?? []) owner.set(String(q), null);
   }
-  for (const c of b.contribQuestions) owner.set(c.questionId, c.addedBy);
+  for (const c of b.contribQuestions) {
+    if (groupVisible && !groupVisible(c.groupId ?? null)) continue;
+    owner.set(c.questionId, c.addedBy);
+    qgroup.set(c.questionId, c.groupId ?? null);
+  }
+  const crules = groupVisible
+    ? b.contribRules.filter((r) => groupVisible(r.groupId ?? null))
+    : b.contribRules;
   const ids = [...owner.keys()];
   const docs = ids.length
     ? await Question.find({
@@ -145,7 +167,7 @@ async function questionList(
     _id: {
       $in: uniq([
         ...[...owner.values()].filter(Boolean),
-        ...b.contribRules.map((r) => r.addedBy),
+        ...crules.map((r) => r.addedBy),
         ...docs.map((d) => String(d.authorId)),
       ] as string[]),
     },
@@ -165,7 +187,7 @@ async function questionList(
               ).map(String)
             : [],
         ),
-        ...b.contribRules.flatMap((r) => r.topicIds),
+        ...crules.flatMap((r) => r.topicIds),
       ].filter((x) => x && x !== 'undefined' && x !== 'null'),
     },
   })
@@ -191,6 +213,12 @@ async function questionList(
           source: addedBy ? ('contributor' as const) : ('composer' as const),
           addedByName: addedBy ? (names.get(addedBy) ?? null) : null,
           canRemove: canRemoveOf(addedBy),
+          ...(b.groupsEnabled
+            ? {
+                groupId: qgroup.get(id) ?? null,
+                groupName: qgroup.get(id) ? (gname.get(qgroup.get(id)!) ?? null) : null,
+              }
+            : {}),
         };
       })
       .sort((x, y) => Number(x.missing) - Number(y.missing)),
@@ -219,7 +247,7 @@ async function questionList(
             canRemove: false,
           };
         }),
-      ...b.contribRules.map((r) => ({
+      ...crules.map((r) => ({
         ruleId: r.ruleId as string | null,
         topicId: r.topicIds[0] ?? '',
         topicIds: r.topicIds,
@@ -235,6 +263,12 @@ async function questionList(
         type: r.type,
         addedByName: names.get(r.addedBy) ?? null,
         canRemove: canRemoveOf(r.addedBy),
+        ...(b.groupsEnabled
+          ? {
+              groupId: r.groupId ?? null,
+              groupName: r.groupId ? (gname.get(r.groupId) ?? null) : null,
+            }
+          : {}),
       })),
     ],
   };
@@ -293,6 +327,56 @@ export function writeGuard(
       };
 }
 
+/**
+ * Savol/qoida qaysi guruhga qo'shiladi. Guruhsiz blokda groupId berilmasligi shart (400). Guruhli blokda:
+ * o'qituvchi faqat O'Z guruhiga (berilmasa va bitta guruhi bo'lsa shunga); tuzuvchi istalgan guruhga yoki butun blokka (null).
+ */
+export function resolveGroupFor(
+  b: NBlock,
+  role: Role,
+  actorId: string,
+  groupId: string | null | undefined,
+): string | null {
+  if (!b.groupsEnabled) {
+    if (groupId) {
+      throw AppError.validation('Guruh yoqilmagan', [
+        { path: 'groupId', message: 'Bu blokda guruhlar yoqilmagan' },
+      ]);
+    }
+    return null;
+  }
+  if (groupId) {
+    const g = b.groups.find((x) => x.groupId === groupId);
+    if (!g) throw AppError.notFound('Guruh topilmadi');
+    if (role !== 'composer' && g.teacherId !== actorId) {
+      throw AppError.forbidden('Savolni faqat o‘z guruhingizga qo‘sha olasiz');
+    }
+    return g.groupId;
+  }
+  if (role === 'composer') return null;
+  const own = b.groups.filter((g) => g.teacherId === actorId);
+  if (own.length === 1) return own[0]!.groupId;
+  if (!own.length) throw AppError.conflict('Avval o‘z guruhingizni yarating');
+  throw AppError.validation('Guruhni tanlang', [
+    { path: 'groupId', message: 'Bir nechta guruhingiz bor: guruhni tanlang' },
+  ]);
+}
+
+/** Yozuv sharti (atomik) guruhga: guruhli blok va guruh mavjud (o'qituvchi: o'zinikimi) */
+export function withGroupGuard<G extends { blocks: { $elemMatch: Record<string, unknown> } }>(
+  guard: G,
+  groupId: string | null,
+  teacherId: string | null,
+): G {
+  if (!groupId) return guard;
+  const em = guard.blocks.$elemMatch;
+  em.groupsEnabled = true;
+  em.groups = {
+    $elemMatch: { groupId, ...(teacherId ? { teacherId: oid(teacherId) } : {}) },
+  };
+  return guard;
+}
+
 /** Savollarni blokka atomik qo'shadi (qulf shartlari filtrda: muddat/tayyorlik/holat poygasiga chidamli) */
 async function pushContrib(
   ctx: Ctx,
@@ -301,6 +385,7 @@ async function pushContrib(
   b: NBlock,
   ids: string[],
   role: Role = 'contributor',
+  groupId: string | null = null,
 ) {
   const now = clock.now();
   const have = new Set(
@@ -311,13 +396,20 @@ async function pushContrib(
     ),
   );
   const fresh = uniq(ids).filter((id) => !have.has(id));
-  if (blockQuestionCount(b) + fresh.length > MAX_POOL) {
+  if (
+    (groupId ? blockQuestionCount(b, groupId) : blockMaxQuestionCount(b)) + fresh.length >
+    MAX_POOL
+  ) {
     throw AppError.validation('Savollar juda ko‘p', [
       { path: 'questionIds', message: `Blokda ${MAX_POOL} tadan ortiq savol bo'lmasin` },
     ]);
   }
   if (!fresh.length) return { added: 0, skipped: ids.length };
-  const guard = writeGuard(ctx, role, b.blockId, now);
+  const guard = withGroupGuard(
+    writeGuard(ctx, role, b.blockId, now) as { blocks: { $elemMatch: Record<string, unknown> } },
+    groupId,
+    role === 'composer' ? null : ctx.actor.id,
+  );
   const r = await ExamSession.updateOne(
     {
       _id: s._id,
@@ -333,6 +425,7 @@ async function pushContrib(
             questionId: oid(id),
             addedBy: oid(ctx.actor.id),
             addedAt: now,
+            ...(groupId ? { groupId } : {}),
           })),
         },
       },
@@ -353,14 +446,31 @@ async function pushContrib(
   await audit(ctx, schoolId, 'exam.block.question_add', String(s._id), null, {
     blockId: b.blockId,
     added: fresh.length,
+    ...(groupId ? { groupId } : {}),
   });
   return { added: fresh.length, skipped: ids.length - fresh.length };
 }
 
-export async function blockSummary(schoolId: string, sessionId: string, blockId: string) {
+export async function blockSummary(
+  schoolId: string,
+  sessionId: string,
+  blockId: string,
+  /** Guruhli blokda: shu guruh bo'yicha son (berilmasa eng kam to'ldirilgan guruh) */
+  groupId?: string | null,
+) {
   const s = await loadSession(schoolId, sessionId);
   const b = normalizeBlocks(s).find((x) => x.blockId === blockId)!;
-  return { count: blockQuestionCount(b), target: b.targetCount };
+  return { count: blockQuestionCount(b, groupId), target: b.targetCount };
+}
+
+/**
+ * Ko'ruvchi uchun blok savollari soni: guruhsiz blok - umumiy son; guruhli blokda o'qituvchi o'z guruhi bo'yicha
+ * (guruhi yo'q bo'lsa faqat umumiylar), tuzuvchi uchun eng kam to'ldirilgan guruh.
+ */
+export function countFor(b: NBlock, role: Role, actorId: string): number {
+  if (!b.groupsEnabled || role === 'composer') return blockQuestionCount(b);
+  const own = b.groups.filter((g) => g.teacherId === actorId);
+  return blockQuestionCount(b, own.length === 1 ? own[0]!.groupId : null);
 }
 
 /** Qoidalarga "bankda mos savollar soni" (har o'quvchi shundan tanlaydi) qo'shadi: ko'ruvchi ko'rinishida */
@@ -426,7 +536,7 @@ export const blocksService = {
             subjectName: b.subjectId ? (sn.get(b.subjectId) ?? null) : null,
             title: b.title,
             targetCount: b.targetCount,
-            count: blockQuestionCount(b),
+            count: countFor(b, 'contributor', ctx.actor.id),
             blockStatus: b.status,
             content: b.content,
             contribDeadline: s.contribDeadline ?? null,
@@ -451,6 +561,9 @@ export const blocksService = {
         schoolId,
         b,
         (addedBy) => lock === null && (role === 'composer' || addedBy === ctx.actor.id),
+        b.groupsEnabled && role !== 'composer'
+          ? (gid) => !gid || b.groups.some((g) => g.groupId === gid && g.teacherId === ctx.actor.id)
+          : undefined,
       ),
     );
     return {
@@ -470,13 +583,24 @@ export const blocksService = {
         subjectName: subject?.name ?? null,
         title: b.title,
         targetCount: b.targetCount,
-        count: blockQuestionCount(b),
+        count: countFor(b, role, ctx.actor.id),
         status: b.status,
+        groupsEnabled: b.groupsEnabled,
+        groupsEqual: b.groupsEqual,
+        ...(b.groupsEnabled
+          ? {
+              /** O'qituvchining o'z guruhi (bitta bo'lsa) */
+              myGroupId:
+                b.groups.filter((g) => g.teacherId === ctx.actor.id).length === 1
+                  ? b.groups.find((g) => g.teacherId === ctx.actor.id)!.groupId
+                  : null,
+            }
+          : {}),
         /** 'file': fayl + kalit (savollar banki o'rniga fayl testi tahrirlanadi) */
         content: b.content,
         fileTest: b.content === 'file' ? fileTestSummary(b.fileTest) : null,
         /** Almashtirish tasdig'i uchun: ikkala rejimda mazmun bormi */
-        hasBank: b.content === 'file' ? b.bankCount > 0 : blockQuestionCount(b) > 0,
+        hasBank: b.content === 'file' ? b.bankCount > 0 : countFor(b, role, ctx.actor.id) > 0,
         hasFile: (b.fileTest?.variants ?? []).some((v) => v.key.length > 0 || v.files.length > 0),
         locked: lock !== null,
         lockReason: lock,
@@ -495,6 +619,7 @@ export const blocksService = {
   ) {
     const { s, b, role } = await contribAccess(ctx, schoolId, sessionId, blockId);
     assertUnlocked(s, b, role);
+    const groupId = resolveGroupFor(b, role, ctx.actor.id, body.groupId);
     const scope = await resolveExamScope(ctx.actor, schoolId);
     const ids = uniq(body.questionIds);
     const found = await Question.find({
@@ -515,8 +640,8 @@ export const blocksService = {
         },
       ]);
     }
-    const r = await pushContrib(ctx, schoolId, s, b, ids, role);
-    return { ...r, ...(await blockSummary(schoolId, sessionId, blockId)) };
+    const r = await pushContrib(ctx, schoolId, s, b, ids, role, groupId);
+    return { ...r, ...(await blockSummary(schoolId, sessionId, blockId, groupId ?? undefined)) };
   },
 
   /** Blok ichida yangi savol yozish: bankka ham tushadi (fan -> "Imtihon: ‹nomi›" mavzusi, faol, yopiq) */
@@ -525,10 +650,19 @@ export const blocksService = {
     schoolId: string,
     sessionId: string,
     blockId: string,
-    raw: Record<string, unknown>,
+    body: Record<string, unknown>,
   ) {
     const { s, b, role } = await contribAccess(ctx, schoolId, sessionId, blockId);
     assertUnlocked(s, b, role);
+    // groupId savol maydoni emas: ajratib olinadi (savol bankka groupId bilan yozilmaydi)
+    const { groupId: rawGroup, ...raw } = body;
+    const gp = groupIdField.safeParse(rawGroup ?? null);
+    if (!gp.success) {
+      throw AppError.validation('Guruh noto‘g‘ri', [
+        { path: 'groupId', message: 'Guruh identifikatori noto‘g‘ri' },
+      ]);
+    }
+    const groupId = resolveGroupFor(b, role, ctx.actor.id, gp.data);
     const topic = await ensureExamTopic(ctx, schoolId, b.subjectId!, s.title);
     const q = await questionsService.create(ctx, schoolId, {
       ...raw,
@@ -537,8 +671,11 @@ export const blocksService = {
       status: 'active',
       sharing: { mode: 'private', userIds: [] },
     });
-    await pushContrib(ctx, schoolId, s, b, [q.id], role);
-    return { question: q, ...(await blockSummary(schoolId, sessionId, blockId)) };
+    await pushContrib(ctx, schoolId, s, b, [q.id], role, groupId);
+    return {
+      question: q,
+      ...(await blockSummary(schoolId, sessionId, blockId, groupId ?? undefined)),
+    };
   },
 
   /** Word/Excel importi oldindan ko'rish: mavzu avtomatik ("Imtihon: ‹nomi›") */
@@ -563,20 +700,26 @@ export const blocksService = {
     sessionId: string,
     blockId: string,
     importId: string,
-    body: CommitBody,
+    body: CommitBody & { groupId?: string | null },
   ) {
     const { s, b, role } = await contribAccess(ctx, schoolId, sessionId, blockId);
     assertUnlocked(s, b, role);
+    const { groupId: rawGroup, ...commit } = body;
+    const groupId = resolveGroupFor(b, role, ctx.actor.id, rawGroup);
     const r = (await importService.commit(ctx, schoolId, importId, {
-      ...body,
+      ...commit,
       status: 'active',
     })) as { created: number; ids?: string[] };
     let added = 0;
     if (r.ids?.length) {
       // Qulf import paytida o'zgargan bo'lsa pushContrib rad etadi; savollar bankda qoladi
-      added = (await pushContrib(ctx, schoolId, s, b, r.ids, role)).added;
+      added = (await pushContrib(ctx, schoolId, s, b, r.ids, role, groupId)).added;
     }
-    return { ...r, addedToBlock: added, ...(await blockSummary(schoolId, sessionId, blockId)) };
+    return {
+      ...r,
+      addedToBlock: added,
+      ...(await blockSummary(schoolId, sessionId, blockId, groupId ?? undefined)),
+    };
   },
 
   /** "Matnni joylash": jonli ko'rish (DB yozilmaydi). Kirish va qulf import bilan bir xil */
@@ -601,10 +744,12 @@ export const blocksService = {
     schoolId: string,
     sessionId: string,
     blockId: string,
-    body: PasteCommitBody,
+    body: PasteCommitBody & { groupId?: string | null },
   ) {
     const { s, b, role } = await contribAccess(ctx, schoolId, sessionId, blockId);
     assertUnlocked(s, b, role);
+    const { groupId: rawGroup, ...pasteBody } = body;
+    const groupId = resolveGroupFor(b, role, ctx.actor.id, rawGroup);
     let topic: { id: string; subjectId: string };
     if (body.topicId) {
       const scope = await resolveExamScope(ctx.actor, schoolId);
@@ -616,17 +761,21 @@ export const blocksService = {
       const t = await ensureExamTopic(ctx, schoolId, b.subjectId!, s.title);
       topic = { id: t.id as string, subjectId: String(t.subjectId) };
     }
-    const r = await pasteService.commit(ctx, schoolId, topic, body, {
+    const r = await pasteService.commit(ctx, schoolId, topic, pasteBody, {
       status: 'active',
-      maxCreate: MAX_POOL - blockQuestionCount(b),
+      maxCreate: MAX_POOL - (groupId ? blockQuestionCount(b, groupId) : blockMaxQuestionCount(b)),
       auditTag: 'block',
     });
     let added = 0;
     if (r.ids.length) {
       // Qulf yozish paytida o'zgargan bo'lsa pushContrib rad etadi; savollar bankda qoladi
-      added = (await pushContrib(ctx, schoolId, s, b, r.ids, role)).added;
+      added = (await pushContrib(ctx, schoolId, s, b, r.ids, role, groupId)).added;
     }
-    return { ...r, addedToBlock: added, ...(await blockSummary(schoolId, sessionId, blockId)) };
+    return {
+      ...r,
+      addedToBlock: added,
+      ...(await blockSummary(schoolId, sessionId, blockId, groupId ?? undefined)),
+    };
   },
 
   /** O'qituvchi faqat O'Z qo'shgan savolini blokdan olib tashlaydi (bankdan o'chirmaydi) */
@@ -717,6 +866,7 @@ export const blocksService = {
             questionId: oid(c.questionId),
             addedBy: oid(c.addedBy),
             addedAt: c.addedAt,
+            ...(c.groupId ? { groupId: c.groupId } : {}),
           })),
         },
       },

@@ -94,6 +94,9 @@ export const blockInput = z
     durationMin: z.number().int().min(1, 'Kamida 1 daqiqa').max(600).nullish(),
     contributorIds: z.array(objectIdSchema).max(20).default([]),
     items: z.array(item).max(50).default([]),
+    /** Blok ichida guruhlar (tuzuvchi belgilaydi). Yo'q = mavjud blokda o'zgarmaydi, yangi blokda o'chiq / teng */
+    groupsEnabled: z.boolean().optional(),
+    groupsEqual: z.boolean().optional(),
   })
   .strict();
 export const blocksSchema = z
@@ -640,6 +643,18 @@ export function storeBlocks(
     // Mazmun rejimi (savollar banki / fayl+kalit) ustada tanlanmaydi: o'qituvchi/tuzuvchi blok sahifasida tanlaydi (§23);
     // ustada tahrirlashda mavjud rejim va fayl testi saqlanadi
     const content = sameSubject ? prev!.content : 'bank';
+    // Guruhlar: mavjud blokda saqlanadi (fan o'zgarsa guruhlar va ularning savollari tashlanadi, sozlama qoladi)
+    const groupsEnabled = b.groupsEnabled ?? prev?.groupsEnabled ?? false;
+    const groupsEqual = b.groupsEqual ?? prev?.groupsEqual ?? true;
+    const keepGroups = sameSubject ? prev!.groups : [];
+    if (groupsEnabled && content === 'file') {
+      throw AppError.validation('Fayl blokida guruh bo‘lmaydi', [
+        { path: 'groupsEnabled', message: 'Fayl + kalit blokida guruhlarni yoqib bo‘lmaydi' },
+      ]);
+    }
+    if (!groupsEnabled && keepGroups.length) {
+      throw AppError.conflict('Guruhlarni o‘chirishdan oldin blokdagi guruhlarni o‘chiring');
+    }
     const keepStatus = sameSubject;
     const fileTest = sameSubject && prev!.fileTest ? prev!.fileTest : null;
     return {
@@ -661,6 +676,7 @@ export function storeBlocks(
             questionId: oid(c.questionId),
             addedBy: oid(c.addedBy),
             addedAt: c.addedAt,
+            ...(c.groupId ? { groupId: c.groupId } : {}),
           }))
         : [],
       contribRules: sameSubject
@@ -673,8 +689,18 @@ export function storeBlocks(
             count: r.count,
             addedBy: oid(r.addedBy),
             addedAt: r.addedAt,
+            ...(r.groupId ? { groupId: r.groupId } : {}),
           }))
         : [],
+      groupsEnabled,
+      groupsEqual,
+      groups: keepGroups.map((g) => ({
+        groupId: g.groupId,
+        name: g.name,
+        teacherId: g.teacherId ? oid(g.teacherId) : null,
+        memberKeys: g.memberKeys,
+      })),
+      groupsRev: sameSubject ? prev!.groupsRev : 0,
       status: keepStatus ? prev!.status : ('open' as const),
       readyBy: keepStatus ? (prev!.readyBy ?? null) : null,
       remindedAt: sameSubject ? (prev!.remindedAt ?? null) : null,
@@ -695,6 +721,9 @@ export const templateBlocksDto = (t: { blocks?: unknown[] }) =>
       durationMin: b.durationMin,
       contributorIds: [] as string[],
       items: itemsDto(b.items),
+      /** Faqat sozlamalar ko'chadi: a'zolik va guruhlar shablonga o'tmaydi */
+      groupsEnabled: b.groupsEnabled,
+      groupsEqual: b.groupsEqual,
     }));
 
 // ---------- Shablonlar ----------

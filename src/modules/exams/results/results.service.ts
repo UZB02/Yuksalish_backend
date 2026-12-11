@@ -33,6 +33,7 @@ import {
 import {
   blockHeadersOf,
   buildRows,
+  groupStatsOf,
   loadAttempts,
   poolMapOf,
   sortRanked,
@@ -210,6 +211,15 @@ export const resultsService = {
     const { s } = await open(ctx, schoolId, id);
     const attempts = await loadAttempts(s);
     const { rows, summary } = buildRows(s, attempts);
+    const stats = groupStatsOf(
+      s,
+      rows,
+      await nameOf(
+        normalizeBlocks(s)
+          .flatMap((b) => b.groups.map((g) => g.teacherId ?? ''))
+          .filter(Boolean),
+      ),
+    );
     return {
       session: {
         id: s.id as string,
@@ -228,6 +238,8 @@ export const resultsService = {
       blocks: await blockHeaders(s),
       summary,
       rows: sortRanked(rows),
+      /** Guruhli bloklar: guruh kesimi (guruhli blok yo'q bo'lsa maydon chiqmaydi) */
+      ...(stats.length ? { groupStats: stats } : {}),
     };
   },
 
@@ -322,6 +334,9 @@ export const resultsService = {
       variant: rows.find((r) => r.key === key)?.variant ?? null,
       blockScores: rows.find((r) => r.key === key)?.blocks ?? [],
       percent: rows.find((r) => r.key === key)?.percent ?? null,
+      ...(rows.find((r) => r.key === key)?.groups
+        ? { groups: rows.find((r) => r.key === key)!.groups }
+        : {}),
       questions,
     };
   },

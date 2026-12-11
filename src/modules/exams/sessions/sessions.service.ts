@@ -61,6 +61,7 @@ import {
   blockQuestionCount,
   contribRuleOffset,
   effectiveItems,
+  effectiveItemsForGroup,
   normalizeBlocks,
   scoringModeOf,
   sumBlockDurations,
@@ -410,7 +411,23 @@ function blockDto(b: NBlock, r: Awaited<ReturnType<typeof refs>>) {
       addedBy: c.addedBy,
       addedByName: r.user.get(c.addedBy) ?? null,
       addedAt: c.addedAt,
+      ...(b.groupsEnabled ? { groupId: c.groupId ?? null } : {}),
     })),
+    /** Guruhlar (blok ichida): sozlama har doim, guruhlar xulosasi faqat yoqilgan blokda */
+    groupsEnabled: b.groupsEnabled,
+    groupsEqual: b.groupsEqual,
+    ...(b.groupsEnabled
+      ? {
+          groups: b.groups.map((g) => ({
+            id: g.groupId,
+            name: g.name,
+            teacherId: g.teacherId,
+            teacherName: g.teacherId ? (r.user.get(g.teacherId) ?? null) : null,
+            memberCount: g.memberKeys.length,
+            questionCount: blockQuestionCount(b, g.groupId),
+          })),
+        }
+      : {}),
     /** Tasodifiy tanlash qoidalari (har o'quvchiga boshqacha), poolIds chiqarilmaydi */
     contribRules: b.contribRules.map((c) => ({
       ruleId: c.ruleId,
@@ -422,6 +439,7 @@ function blockDto(b: NBlock, r: Awaited<ReturnType<typeof refs>>) {
       addedBy: c.addedBy,
       addedByName: r.user.get(c.addedBy) ?? null,
       addedAt: c.addedAt,
+      ...(b.groupsEnabled ? { groupId: c.groupId ?? null } : {}),
     })),
   };
 }
@@ -548,6 +566,7 @@ async function freezePool(schoolId: string, s: ExamSessionDoc) {
   const scope = await resolveExamScope(creator, schoolId);
   const nblocks = normalizeBlocks(s);
   const blockMode = !nblocks[0]!.legacy;
+  assertBlockGroups(s);
   const sections = sectionsDto(s.sections);
   let poolIds: string[];
   let rulePools: Map<string, string[]>;
@@ -624,6 +643,7 @@ async function freezePool(schoolId: string, s: ExamSessionDoc) {
             count: r.count,
             addedBy: oid(r.addedBy),
             addedAt: r.addedAt,
+            ...(r.groupId ? { groupId: r.groupId } : {}),
             poolIds: (rulePools.get(`${bi}.${offset + ri}`) ?? []).map(oid),
           })),
         };
@@ -693,6 +713,75 @@ function assertBlocksApproved(s: ExamSessionDoc) {
       })),
     );
   }
+}
+
+/**
+ * Guruhli bloklar (ochishdan oldin): har ishtirokchi aynan bitta guruhda; har guruhda kamida 1 ta savol;
+ * groupsEqual bo'lsa har guruhning savol soni maqsadga (targetCount) teng. Xatolar guruh va o'quvchi sonini ko'rsatadi.
+ * Guruhsiz blok va eski (blokisiz) imtihon: hech narsa tekshirilmaydi.
+ */
+export function assertBlockGroups(s: ExamSessionDoc) {
+  const blocks = normalizeBlocks(s);
+  if (blocks[0]!.legacy) return;
+  const errors: { path: string; message: string }[] = [];
+  for (const [bi, b] of blocks.entries()) {
+    if (!b.groupsEnabled) continue;
+    const label = b.title || `${bi + 1}-blok`;
+    const add = (message: string) => errors.push({ path: `blocks.${bi}.groups`, message });
+    if (b.content === 'file') {
+      add(`${label}: fayl + kalit blokida guruh bo'lmaydi`);
+      continue;
+    }
+    if (!b.groups.length) {
+      add(`${label}: guruhlar yaratilmagan (${s.participants.length} ta o'quvchi)`);
+      continue;
+    }
+    const people = new Map(s.participants.map((p) => [p.key, p]));
+    const count = new Map<string, number>();
+    for (const g of b.groups) {
+      for (const k of new Set(g.memberKeys))
+        if (people.has(k)) count.set(k, (count.get(k) ?? 0) + 1);
+    }
+    const none = s.participants.filter((p) => !count.get(p.key));
+    const many = s.participants.filter((p) => (count.get(p.key) ?? 0) > 1);
+    if (none.length) {
+      add(
+        `${label}: ${none.length} ta o'quvchi guruhsiz (${none
+          .slice(0, 5)
+          .map((p) => p.fullName)
+          .join(', ')}${none.length > 5 ? '...' : ''})`,
+      );
+    }
+    if (many.length) {
+      add(
+        `${label}: ${many.length} ta o'quvchi bir nechta guruhda (${many
+          .slice(0, 5)
+          .map((p) => p.fullName)
+          .join(', ')})`,
+      );
+    }
+    const counts = b.groups.map((g) => blockQuestionCount(b, g.groupId));
+    for (const [gi, g] of b.groups.entries()) {
+      const n = counts[gi]!;
+      const members = g.memberKeys.filter((k) => people.has(k)).length;
+      if (n === 0) {
+        add(`${label}: «${g.name}» guruhida savol yo'q (${members} ta o'quvchi)`);
+      } else if (b.groupsEqual) {
+        const want = b.targetCount > 0 ? b.targetCount : Math.max(...counts);
+        if (n !== want) {
+          add(
+            `${label}: «${g.name}» guruhida ${n} ta savol, teng bo'lishi uchun ${want} ta kerak (${members} ta o'quvchi)`,
+          );
+        }
+      }
+    }
+    for (const g of b.groups) {
+      if (g.teacherId && !b.contributors.includes(g.teacherId)) {
+        add(`${label}: «${g.name}» guruhi o'qituvchisi blokka biriktirilmagan`);
+      }
+    }
+  }
+  if (errors.length) throw AppError.validation('Guruhlar to‘liq emas', errors);
 }
 
 function assertBlockTargets(s: ExamSessionDoc, confirmShort: boolean) {
@@ -1431,6 +1520,23 @@ export const sessionsService = {
     const nblocks = normalizeBlocks(s);
     const legacy = nblocks[0]!.legacy;
     const warnings: string[] = [];
+    // Guruhli blok: guruhlar ko'chmaydi, shuning uchun guruhga xos savol/qoidalar ham ko'chmaydi (faqat umumiylari)
+    const copyItemsOf = (b: NBlock) =>
+      b.groupsEnabled ? effectiveItemsForGroup(b, null) : effectiveItems(b);
+    const groupOnly = nblocks.reduce(
+      (n, b) =>
+        n +
+        (b.groupsEnabled
+          ? b.contribQuestions.filter((c) => c.groupId).length +
+            b.contribRules.filter((r) => r.groupId).length
+          : 0),
+      0,
+    );
+    if (groupOnly) {
+      warnings.push(
+        `Guruhlarga tegishli ${groupOnly} ta savol/qoida nusxaga tushmadi: guruhlarni qayta yarating`,
+      );
+    }
 
     const qids = new Set<string>();
     const topicIds = new Set<string>();
@@ -1441,7 +1547,7 @@ export const sessionsService = {
       }
     };
     if (legacy) for (const sec of s.sections) collect(sec.items as never);
-    else for (const b of nblocks) collect(effectiveItems(b) as never);
+    else for (const b of nblocks) collect(copyItemsOf(b) as never);
     const [okQ, okT] = await Promise.all([
       Question.find({
         _id: { $in: [...qids].map(oid) },
@@ -1524,9 +1630,12 @@ export const sessionsService = {
           coefficient: b.coefficient,
           durationMin: b.durationMin,
           contributors: b.contributors.map(oid),
-          items: clean(effectiveItems(b) as never),
+          items: clean(copyItemsOf(b) as never),
           contribQuestions: [],
           contribRules: [],
+          // Guruhlar: faqat sozlamalar ko'chadi (a'zolik va guruhlar ko'chmaydi: yangi ishtirokchilar, yangi guruhlar)
+          groupsEnabled: b.groupsEnabled,
+          groupsEqual: b.groupsEqual,
           status: 'open' as const,
           // Nusxa (§23): rejim, yetkazish usuli va KALIT ko'chadi; test fayllari ko'chmaydi (ekranda: "faylni qayta yuklang").
           // Savollar banki mazmuni yuqoridagi odatiy qoidalar bilan ko'chadi (fayl rejimida ham yashirin holda)
@@ -1809,7 +1918,20 @@ export const sessionsService = {
       guests: created.filter((p) => p.kind === 'guest').length,
       candidates: created.filter((p) => p.kind === 'candidate').length,
     });
-    return { added: created.length, skipped, total: s.participants.length };
+    // Guruhli bloklarda guruhsiz qolganlar: frontend "guruhga qo'ying" deb ko'rsatadi
+    const grouped = normalizeBlocks(s).filter((b) => !b.legacy && b.groupsEnabled);
+    const ungroupedInGroupBlocks = grouped.map((b) => ({
+      blockId: b.blockId,
+      title: b.title,
+      count: s.participants.filter((p) => !b.groups.some((g) => g.memberKeys.includes(p.key)))
+        .length,
+    }));
+    return {
+      added: created.length,
+      skipped,
+      total: s.participants.length,
+      ...(grouped.length ? { ungroupedInGroupBlocks } : {}),
+    };
   },
 
   async removeParticipant(ctx: Ctx, schoolId: string, id: string, key: string) {
@@ -1824,6 +1946,13 @@ export const sessionsService = {
     const kind = s.participants[i]!.kind;
     s.participants.splice(i, 1);
     await s.save();
+    // Guruhli bloklar: a'zolik kaliti ham olib tashlanadi (eskirgan kalit qolmasin)
+    if (normalizeBlocks(s).some((b) => b.groups.some((g) => g.memberKeys.includes(key)))) {
+      await ExamSession.updateOne(
+        { _id: s._id, schoolId },
+        { $pull: { 'blocks.$[].groups.$[].memberKeys': key } },
+      );
+    }
     await dropEntryCodes(s._id, key);
     await audit(
       ctx,
@@ -1990,6 +2119,7 @@ export const sessionsService = {
     const needsApproval = !scope.all && settings.teacherQuizNeedsApproval;
     const before = summary(s);
     assertBlocksApproved(s);
+    assertBlockGroups(s);
     assertBlockTargets(s, body.confirmShort === true);
     if (needsApproval) {
       // Savollar yaroqliligi hozir ham tekshiriladi (nusxa tasdiqdan keyin muzlatiladi)

@@ -11,7 +11,7 @@ import { resolveExamScope } from '../exams.scope';
 import { toAnswerDto, toBlockDto } from '../questions.dto';
 import { MAX_POOL } from '../sessions/templates.service';
 import { findSession, isCreator } from '../sessions/sessions.service';
-import { blockQuestionCount, normalizeBlocks } from './blocks.core';
+import { blockMaxQuestionCount, blockQuestionCount, normalizeBlocks } from './blocks.core';
 import {
   DIFFICULTIES,
   availabilityOf,
@@ -24,7 +24,15 @@ import {
   TOPIC_SEL_MSG,
   topicSelFields,
 } from './blocks.pool';
-import { assertUnlocked, audit, contribAccess, writeGuard } from './blocks.service';
+import {
+  assertUnlocked,
+  audit,
+  contribAccess,
+  groupIdField,
+  resolveGroupFor,
+  withGroupGuard,
+  writeGuard,
+} from './blocks.service';
 
 /**
  * Daraja bo'yicha tasodifiy tanlash (E8). Ikki rejim:
@@ -65,6 +73,8 @@ export const ruleBody = selSchema
   .extend({
     difficulty: z.number().int().min(1).max(3),
     count: z.number().int().min(1).max(200),
+    /** Guruhli blok: qoida shu guruhniki (yo'q: o'qituvchining o'z guruhi yoki tuzuvchi uchun butun blok) */
+    groupId: groupIdField,
   })
   .strict()
   .refine(hasTopicSel, TOPIC_SEL_MSG);
@@ -216,12 +226,16 @@ export const randomService = {
   ) {
     const c = await context(ctx, schoolId, sessionId, blockId, body);
     assertUnlocked(c.s, c.b, c.role);
+    const groupId = resolveGroupFor(c.b, c.role, ctx.actor.id, body.groupId);
     if (c.b.contribRules.length >= MAX_RULES_PER_BLOCK) {
       throw AppError.validation('Qoidalar juda ko‘p', [
         { path: 'count', message: `Blokda ${MAX_RULES_PER_BLOCK} tadan ortiq qoida bo'lmasin` },
       ]);
     }
-    if (blockQuestionCount(c.b) + body.count > MAX_POOL) {
+    if (
+      (groupId ? blockQuestionCount(c.b, groupId) : blockMaxQuestionCount(c.b)) + body.count >
+      MAX_POOL
+    ) {
       throw AppError.validation('Savollar juda ko‘p', [
         { path: 'count', message: `Blokda ${MAX_POOL} tadan ortiq savol bo'lmasin` },
       ]);
@@ -240,6 +254,7 @@ export const randomService = {
       count: body.count,
       addedBy: oid(ctx.actor.id),
       addedAt: now,
+      ...(groupId ? { groupId } : {}),
     };
     const r = await ExamSession.updateOne(
       {
@@ -247,7 +262,13 @@ export const randomService = {
         schoolId,
         status: 'draft',
         isDeleted: { $ne: true },
-        ...writeGuard(ctx, c.role, c.b.blockId, now),
+        ...withGroupGuard(
+          writeGuard(ctx, c.role, c.b.blockId, now) as {
+            blocks: { $elemMatch: Record<string, unknown> };
+          },
+          groupId,
+          c.role === 'composer' ? null : ctx.actor.id,
+        ),
       },
       { $push: { 'blocks.$.contribRules': rule } },
     );
@@ -257,6 +278,7 @@ export const randomService = {
       count: body.count,
       difficulty: body.difficulty,
       topics: body.allTopics ? 'all' : c.topics.ids.length,
+      ...(groupId ? { groupId } : {}),
     });
     return { ruleId: rule.ruleId, poolSize: rows.length, enough: rows.length >= body.count };
   },
@@ -277,7 +299,12 @@ export const randomService = {
     if (!rule || (role !== 'composer' && rule.addedBy !== ctx.actor.id)) {
       throw AppError.notFound('Qoida topilmadi');
     }
-    if (blockQuestionCount(b) - rule.count + body.count > MAX_POOL) {
+    if (
+      (rule.groupId ? blockQuestionCount(b, rule.groupId) : blockMaxQuestionCount(b)) -
+        rule.count +
+        body.count >
+      MAX_POOL
+    ) {
       throw AppError.validation('Savollar juda ko‘p', [
         { path: 'count', message: `Blokda ${MAX_POOL} tadan ortiq savol bo'lmasin` },
       ]);

@@ -39,12 +39,24 @@ export interface NBlockRule {
   addedAt: Date | null;
   /** Rejalashtirilganda muzlatilgan savol id lari (bo'lmasa: hali muzlatilmagan) */
   poolIds?: unknown[];
+  /** Guruhli blok: qoida shu guruhniki (null/yo'q = butun blok) */
+  groupId?: string | null;
 }
 
 export interface NBlockContrib {
   questionId: string;
   addedBy: string;
   addedAt: Date | null;
+  /** Guruhli blok: savol shu guruhniki (null/yo'q = butun blok, hamma guruhga umumiy) */
+  groupId?: string | null;
+}
+
+/** Blok guruhi (FAQAT blok ichida). memberKeys = ExamSession.participants[].key */
+export interface NGroup {
+  groupId: string;
+  name: string;
+  teacherId: string | null;
+  memberKeys: string[];
 }
 
 export interface NBlock {
@@ -73,6 +85,12 @@ export interface NBlock {
   /** Savollar banki mazmuni (qo'lda+qoidalar) soni: faol rejim fayl bo'lsa ham hisoblanadi (almashtirish tasdig'i uchun) */
   bankCount: number;
   bankTarget: number | null;
+  /** Guruhlar (eski hujjatlarda yo'q: false / true / []) */
+  groupsEnabled: boolean;
+  groupsEqual: boolean;
+  groups: NGroup[];
+  /** groups yozuvlari optimistik versiyasi */
+  groupsRev: number;
 }
 
 interface BlocksSource {
@@ -96,6 +114,7 @@ export function normalizeBlocks(doc: BlocksSource): NBlock[] {
             items: [],
             contribQuestions: [],
             contribRules: [],
+            groupsEnabled: false,
           }
         : nb;
     });
@@ -121,6 +140,10 @@ export function normalizeBlocks(doc: BlocksSource): NBlock[] {
       fileTest: null,
       bankCount: 0,
       bankTarget: null,
+      groupsEnabled: false,
+      groupsEqual: true,
+      groups: [],
+      groupsRev: 0,
     },
   ];
 }
@@ -140,6 +163,7 @@ function normalizeStoredBlock(b: Record<string, unknown>): NBlock {
       questionId: str(c.questionId),
       addedBy: str(c.addedBy),
       addedAt: (c.addedAt as Date | null) ?? null,
+      ...(c.groupId ? { groupId: str(c.groupId) } : {}),
     })),
     contribRules: ((b.contribRules as Record<string, unknown>[]) ?? []).map((r) => ({
       ruleId: str(r.ruleId),
@@ -151,6 +175,7 @@ function normalizeStoredBlock(b: Record<string, unknown>): NBlock {
       addedBy: str(r.addedBy),
       addedAt: (r.addedAt as Date | null) ?? null,
       ...(r.poolIds ? { poolIds: r.poolIds as unknown[] } : {}),
+      ...(r.groupId ? { groupId: str(r.groupId) } : {}),
     })),
     status: b.status === 'ready' ? 'ready' : 'open',
     readyBy:
@@ -161,6 +186,15 @@ function normalizeStoredBlock(b: Record<string, unknown>): NBlock {
     fileTest: fileTestOf(b.fileTest),
     bankCount: 0,
     bankTarget: typeof b.bankTarget === 'number' ? b.bankTarget : null,
+    groupsEnabled: b.groupsEnabled === true,
+    groupsEqual: b.groupsEqual !== false,
+    groups: ((b.groups as Record<string, unknown>[] | undefined) ?? []).map((g) => ({
+      groupId: str(g.groupId),
+      name: typeof g.name === 'string' ? g.name : '',
+      teacherId: g.teacherId ? str(g.teacherId) : null,
+      memberKeys: ((g.memberKeys as unknown[] | undefined) ?? []).map(str),
+    })),
+    groupsRev: Number(b.groupsRev ?? 0),
   };
 }
 
@@ -180,6 +214,31 @@ export function effectiveItems(
   for (const r of b.contribRules ?? []) out.push(ruleItemOf(r));
   return out;
 }
+
+/** Elementning guruhga tegishliligi: groupId yo'q = butun blok (hamma guruhga umumiy) */
+const inGroup = (itemGroup: string | null | undefined, groupId: string | null): boolean =>
+  !itemGroup || itemGroup === groupId;
+
+/**
+ * Guruhli blokda BITTA guruh ishtirokchisi oladigan elementlar: tuzuvchi elementlari (hammaga umumiy) + butun blokka
+ * qo'shilgan savollar/qoidalar + shu guruhning o'z savollari/qoidalari. Tartib effectiveItems bilan bir xil
+ * (qo'lda savollar bitta element, so'ng qoidalar). `groupId=null`: faqat umumiylar.
+ */
+export function effectiveItemsForGroup(
+  b: Pick<NBlock, 'items' | 'contribQuestions'> & { contribRules?: NBlockRule[] },
+  groupId: string | null,
+): StoredItem[] {
+  const qs = b.contribQuestions.filter((c) => inGroup(c.groupId, groupId));
+  const out: StoredItem[] = qs.length
+    ? [...b.items, { kind: 'manual', questionIds: qs.map((c) => c.questionId) }]
+    : [...b.items];
+  for (const r of b.contribRules ?? []) if (inGroup(r.groupId, groupId)) out.push(ruleItemOf(r));
+  return out;
+}
+
+/** Ishtirokchi kaliti bo'yicha uning guruhi (guruhli blokda); yo'q: null */
+export const groupOfMember = (b: Pick<NBlock, 'groups'>, key: string): NGroup | null =>
+  b.groups.find((g) => g.memberKeys.includes(key)) ?? null;
 
 /** Qoida (rejim 2) ni oddiy qoida elementi shaklida beradi (selection/inspect shu bilan ishlaydi) */
 export const ruleItemOf = (r: NBlockRule): StoredItem => ({
@@ -203,21 +262,70 @@ export function blockQuestionCount(
     contribRules?: NBlockRule[];
     content?: BlockContent;
     fileTest?: FileTest | null;
+    groupsEnabled?: boolean;
+    groups?: NGroup[];
   },
+  /**
+   * Guruhli blokda: shu guruh ishtirokchisi oladigan savollar soni (null: faqat umumiylar). Berilmasa: eng kam
+   * to'ldirilgan guruh (tugallanganlik tekshiruvlari uchun). Guruhsiz blokda e'tiborga olinmaydi.
+   */
+  groupId?: string | null,
 ): number {
   if (b.content === 'file') return fileTestCount(b.fileTest ?? null);
+  if (b.groupsEnabled) {
+    const ids: (string | null)[] =
+      groupId !== undefined
+        ? [groupId]
+        : b.groups?.length
+          ? b.groups.map((g) => g.groupId)
+          : [null];
+    return Math.min(...ids.map((g) => countItems(effectiveItemsForGroup(b, g))));
+  }
+  return countItems(effectiveItems(b));
+}
+
+/** Elementlardagi savollar soni: qo'lda (takrorsiz) + qoidalar */
+function countItems(items: StoredItem[]): number {
   const manual = new Set<string>();
   let rules = 0;
-  for (const it of effectiveItems(b)) {
+  for (const it of items) {
     if (it.kind === 'manual') for (const q of it.questionIds ?? []) manual.add(str(q));
     else rules += it.count ?? 0;
   }
   return manual.size + rules;
 }
 
-/** Imtihonning umumiy savollar soni (har ishtirokchiga) */
-export const totalQuestionCount = (blocks: NBlock[]): number =>
-  blocks.reduce((n, b) => n + blockQuestionCount(b), 0);
+/** Guruhli blokda eng ko'p savolli guruh (blokka sig'ish chegarasi uchun); guruhsiz blokda blockQuestionCount */
+export function blockMaxQuestionCount(
+  b: Pick<NBlock, 'items' | 'contribQuestions'> & {
+    contribRules?: NBlockRule[];
+    content?: BlockContent;
+    fileTest?: FileTest | null;
+    groupsEnabled?: boolean;
+    groups?: NGroup[];
+  },
+): number {
+  if (b.content === 'file' || !b.groupsEnabled) return blockQuestionCount(b);
+  const ids: (string | null)[] = b.groups?.length ? b.groups.map((g) => g.groupId) : [null];
+  return Math.max(...ids.map((g) => countItems(effectiveItemsForGroup(b, g))));
+}
+
+/**
+ * Imtihonning umumiy savollar soni (har ishtirokchiga). `groupOf`: guruhli blokda ishtirokchining guruhi
+ * (berilmasa guruhli blok uchun eng kam to'ldirilgan guruh).
+ */
+export const totalQuestionCount = (
+  blocks: NBlock[],
+  groupOf?: (b: NBlock) => string | null | undefined,
+): number =>
+  blocks.reduce(
+    (n, b) =>
+      n +
+      (groupOf && b.groupsEnabled
+        ? blockQuestionCount(b, groupOf(b) ?? null)
+        : blockQuestionCount(b)),
+    0,
+  );
 
 /** Qo'lda tanlangan barcha savol id lari (blokma-blok), takrorlar uchun */
 export function manualIdsByBlock(blocks: NBlock[]): Map<string, Set<string>> {

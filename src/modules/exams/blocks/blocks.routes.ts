@@ -16,7 +16,14 @@ import {
   rulePatchBody,
   ruleBody,
 } from './blocks.random';
-import { addQuestionsBody, blocksService, readyBody } from './blocks.service';
+import { addQuestionsBody, blocksService, groupIdField, readyBody } from './blocks.service';
+import {
+  groupAssignBody,
+  groupCreateBody,
+  groupPatchBody,
+  groupsService,
+  groupsSettingsBody,
+} from './blocks.groups';
 import { fileTestRouter } from '../filetest/filetest.routes';
 
 /**
@@ -38,6 +45,11 @@ const compQ = comp.extend({ qid: objectIdSchema });
 const compRule = comp.extend({ ruleId: z.string().regex(/^[0-9a-f]{24}$/) });
 
 const P = (req: { params: unknown }) => req.params as Record<string, string>;
+/** Blok sahifasidagi import/matn saqlashga ixtiyoriy guruh (guruhli blok) */
+const blockCommitBody = commitBody.extend({ groupId: groupIdField });
+const blockPasteCommitBody = pasteCommitBody.extend({ groupId: groupIdField });
+const mineGroup = mine.extend({ groupId: blockId });
+const compGroup = comp.extend({ groupId: blockId });
 
 // ---------- Biriktirilgan o'qituvchi ----------
 blocksRouter.get(
@@ -116,7 +128,7 @@ blocksRouter.post(
 blocksRouter.post(
   '/my-blocks/:sessionId/:blockId/paste/commit',
   examPasteLimiter,
-  validate({ params: mine, body: pasteCommitBody }),
+  validate({ params: mine, body: blockPasteCommitBody }),
   asyncHandler(async (req, res) => {
     const p = P(req);
     created(
@@ -167,7 +179,7 @@ blocksRouter.post(
 );
 blocksRouter.post(
   '/my-blocks/:sessionId/:blockId/import/:importId/commit',
-  validate({ params: mineImport, body: commitBody }),
+  validate({ params: mineImport, body: blockCommitBody }),
   asyncHandler(async (req, res) => {
     const p = P(req);
     ok(
@@ -296,3 +308,87 @@ blocksRouter.post(
     ok(res, await blocksService.setReady(getCtx(req), sid(req), p.id!, p.blockId!, req.body));
   }),
 );
+
+// ---------- Blok guruhlari ----------
+// Ikki yo'l, bir xil servis: /my-blocks (biriktirilgan o'qituvchi yoki ma'muriyat) va /sessions/:id/blocks (tuzuvchi:
+// ma'muriyat yoki muallif). Ruxsat servisda: sozlama va ko'chirish - tuzuvchi; o'qituvchi - faqat o'z guruhi.
+const groupRoutes = (
+  base: string,
+  via: 'my' | 'session',
+  params: z.ZodObject,
+  paramsG: z.ZodObject,
+) => {
+  const ids = (req: { params: unknown }) => {
+    const p = P(req);
+    return [(p.sessionId ?? p.id)!, p.blockId!] as const;
+  };
+  blocksRouter.get(
+    `${base}/groups`,
+    validate({ params }),
+    asyncHandler(async (req, res) => {
+      const [sess, blk] = ids(req);
+      ok(res, await groupsService.get(getCtx(req), sid(req), sess, blk, via));
+    }),
+  );
+  blocksRouter.get(
+    `${base}/groups/suggest-previous`,
+    validate({ params }),
+    asyncHandler(async (req, res) => {
+      const [sess, blk] = ids(req);
+      ok(res, await groupsService.suggestPrevious(getCtx(req), sid(req), sess, blk, via));
+    }),
+  );
+  blocksRouter.patch(
+    `${base}/groups-settings`,
+    validate({ params, body: groupsSettingsBody }),
+    asyncHandler(async (req, res) => {
+      const [sess, blk] = ids(req);
+      ok(res, await groupsService.settings(getCtx(req), sid(req), sess, blk, via, req.body));
+    }),
+  );
+  blocksRouter.post(
+    `${base}/groups`,
+    validate({ params, body: groupCreateBody }),
+    asyncHandler(async (req, res) => {
+      const [sess, blk] = ids(req);
+      created(res, await groupsService.create(getCtx(req), sid(req), sess, blk, via, req.body));
+    }),
+  );
+  blocksRouter.put(
+    `${base}/groups/assign`,
+    validate({ params, body: groupAssignBody }),
+    asyncHandler(async (req, res) => {
+      const [sess, blk] = ids(req);
+      ok(res, await groupsService.assign(getCtx(req), sid(req), sess, blk, via, req.body));
+    }),
+  );
+  blocksRouter.patch(
+    `${base}/groups/:groupId`,
+    validate({ params: paramsG, body: groupPatchBody }),
+    asyncHandler(async (req, res) => {
+      const [sess, blk] = ids(req);
+      ok(
+        res,
+        await groupsService.update(
+          getCtx(req),
+          sid(req),
+          sess,
+          blk,
+          via,
+          P(req).groupId!,
+          req.body,
+        ),
+      );
+    }),
+  );
+  blocksRouter.delete(
+    `${base}/groups/:groupId`,
+    validate({ params: paramsG }),
+    asyncHandler(async (req, res) => {
+      const [sess, blk] = ids(req);
+      ok(res, await groupsService.remove(getCtx(req), sid(req), sess, blk, via, P(req).groupId!));
+    }),
+  );
+};
+groupRoutes('/my-blocks/:sessionId/:blockId', 'my', mine, mineGroup);
+groupRoutes('/sessions/:id/blocks/:blockId', 'session', comp, compGroup);

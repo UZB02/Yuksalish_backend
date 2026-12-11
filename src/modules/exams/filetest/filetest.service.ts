@@ -96,6 +96,15 @@ export const contentBody = z
   .strict();
 export type ContentBody = z.output<typeof contentBody>;
 
+/** Fayl rejimiga o'tishda atomik shart: blokda guruhlar yoqilmagan (poygada guruh yoqilsa o'tish rad etiladi) */
+function withNoGroups<G extends { blocks: { $elemMatch: Record<string, unknown> } }>(
+  guard: G,
+  to: 'bank' | 'file',
+): G {
+  if (to === 'file') guard.blocks.$elemMatch.groupsEnabled = { $ne: true };
+  return guard;
+}
+
 export const variantCorrectBody = z
   .object({ blockId: z.string().regex(/^[0-9a-f]{24}$/), variant: z.enum(VARIANT_LETTERS) })
   .strict();
@@ -224,6 +233,11 @@ export const fileTestService = {
       );
     }
     if (body.content === b.content) return fileTestService.get(ctx, schoolId, sessionId, blockId);
+    if (body.content === 'file' && b.groupsEnabled) {
+      throw AppError.conflict(
+        'Guruhli blokni fayl + kalit rejimiga o‘tkazib bo‘lmaydi: avval guruhlarni o‘chiring',
+      );
+    }
     const set: Record<string, unknown> = {
       'blocks.$.content': body.content,
       // Usul o'zgardi: eski "tayyor" belgisi yangi mazmunga taalluqli emas
@@ -244,7 +258,7 @@ export const fileTestService = {
         schoolId,
         status: 'draft',
         isDeleted: { $ne: true },
-        ...writeGuard(ctx, role, blockId, clock.now(), body.from),
+        ...withNoGroups(writeGuard(ctx, role, blockId, clock.now(), body.from), body.content),
       },
       { $set: set },
     );

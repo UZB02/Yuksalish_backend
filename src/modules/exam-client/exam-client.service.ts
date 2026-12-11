@@ -39,6 +39,8 @@ import {
 } from '../exams/sessions/timing';
 import {
   effectiveItems,
+  effectiveItemsForGroup,
+  groupOfMember,
   normalizeBlocks,
   scoringOf,
   timingModeOf,
@@ -374,10 +376,19 @@ async function assertSchoolActive(schoolId: unknown): Promise<boolean> {
 }
 
 /** Har ishtirokchiga ko'rsatiladigan savollar soni (qo'lda takrorsiz + qoidalar) */
-const questionCountOf = (s: ExamSessionDoc): number => totalQuestionCount(normalizeBlocks(s));
+const questionCountOf = (s: ExamSessionDoc, participantKey?: string): number =>
+  totalQuestionCount(normalizeBlocks(s), groupResolver(participantKey));
+
+/** Guruhli blokda ishtirokchining guruhi (urinish boshlanmaguncha savollar sonini ko'rsatish uchun) */
+const groupResolver = (participantKey?: string) =>
+  participantKey ? (b: NBlock) => groupOfMember(b, participantKey)?.groupId ?? null : undefined;
 
 /** Bloklar haqida klientga ma'lumot (kalitsiz): id, nom, savollar soni, davomiylik */
-function blocksMeta(session: ExamSessionDoc, order: readonly IAttemptOrderItem[]) {
+function blocksMeta(
+  session: ExamSessionDoc,
+  order: readonly IAttemptOrderItem[],
+  participantKey?: string,
+) {
   const blocks = normalizeBlocks(session);
   const first = blocks[0]!.blockId;
   const known = new Set(blocks.map((b) => b.blockId));
@@ -389,11 +400,12 @@ function blocksMeta(session: ExamSessionDoc, order: readonly IAttemptOrderItem[]
   return blocks.map((b) => ({
     id: b.blockId,
     title: b.title,
-    questionCount: order.length ? (counts.get(b.blockId) ?? 0) : blockQuestionCountOf(b),
+    questionCount: order.length
+      ? (counts.get(b.blockId) ?? 0)
+      : totalQuestionCount([b], groupResolver(participantKey)),
     durationMin: b.durationMin,
   }));
 }
-const blockQuestionCountOf = (b: NBlock): number => totalQuestionCount([b]);
 
 /**
  * Blokma-blok urinish: vaqti tugagan bloklarni (grace dan keyin) ketma-ket yopib, keyingisini ochadi; oxirgi blok ham
@@ -823,7 +835,7 @@ export const examClientService = {
         title: session.title,
         type: session.type,
         durationMin: session.durationMin,
-        questionCount: attempt.order.length || questionCountOf(session),
+        questionCount: attempt.order.length || questionCountOf(session, attempt.participantKey),
         resultsMode: session.resultsMode,
         startsAt: session.scheduledStart,
         endsAt: commonEnd(session),
@@ -832,7 +844,7 @@ export const examClientService = {
         /** per_block: bloklar orasida erkin o'tish YO'Q */
         freeNavigation: timing === 'common',
         timingMode: timing,
-        blocks: blocksMeta(session, attempt.order),
+        blocks: blocksMeta(session, attempt.order, attempt.participantKey),
       },
     };
   },
@@ -866,13 +878,25 @@ export const examClientService = {
         );
       }
       const nblocks = normalizeBlocks(session);
+      // Guruhli bloklar: ishtirokchi faqat O'Z guruhining savollarini oladi; guruhi yo'q bo'lsa aniq xato
+      // (urinish holati o'zgarmaydi). Guruhsiz blok: avvalgidek effectiveItems.
+      const blockGroups: Record<string, string> = {};
+      const itemsOf = (b: NBlock) => {
+        if (!b.groupsEnabled || b.content === 'file') return effectiveItems(b);
+        const g = groupOfMember(b, attempt.participantKey);
+        if (!g) {
+          throw AppError.conflict('Guruhingiz belgilanmagan, nazoratchiga murojaat qiling');
+        }
+        blockGroups[b.blockId] = g.groupId;
+        return effectiveItemsForGroup(b, g.groupId);
+      };
       const base = selectQuestions({
         ...(nblocks[0]!.legacy
           ? { sections: session.sections as unknown as StoredSection[] }
           : {
               blocks: nblocks.map((b) => ({
                 blockId: b.blockId,
-                items: effectiveItems(b),
+                items: itemsOf(b),
               })),
             }),
         pool,
@@ -928,6 +952,7 @@ export const examClientService = {
             assetIds,
             fileVariants,
             fileMap,
+            ...(Object.keys(blockGroups).length ? { blockGroups } : {}),
             lastSeenAt: now,
           },
         },

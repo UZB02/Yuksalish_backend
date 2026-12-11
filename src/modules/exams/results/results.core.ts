@@ -2,13 +2,20 @@ import { ExamAttempt, type ExamAttemptDoc } from '../../../models/ExamAttempt';
 import type { ExamSessionDoc } from '../../../models/ExamSession';
 import { ensureScored } from '../../exam-client/exam-client.service';
 import type { PoolQuestion } from '../../exam-client/selection';
-import { normalizeBlocks } from '../blocks/blocks.core';
+import { groupOfMember, normalizeBlocks } from '../blocks/blocks.core';
 
 /**
  * Natijalar hisobi (ruxsatsiz, sof ma'lumot): ham admin API, ham Telegram xulosasi ishlatadi.
  * Ball har doim javoblar + kalit + qo'lda baholardan qayta hisoblanishi mumkin (idempotent).
  */
 export type RowStatus = 'not_started' | 'joined' | 'in_progress' | 'submitted' | 'auto_submitted';
+
+/** Ishtirokchining guruhli blokdagi guruhi */
+export interface ResultRowGroup {
+  blockId: string;
+  groupId: string;
+  name: string;
+}
 
 export interface ResultRow {
   key: string;
@@ -32,6 +39,8 @@ export interface ResultRow {
   blocks: { blockId: string; earned: number; max: number }[];
   /** Fayl + kalit bloklarida berilgan variant harflari (blok tartibida, "A" yoki "A/B"); fayl bloki yo'q yoki boshlamagan: null */
   variant: string | null;
+  /** Guruhli bloklar bor imtihonda: ishtirokchining blok guruhlari (yo'q bo'lsa maydon umuman chiqmaydi) */
+  groups?: ResultRowGroup[];
 }
 
 export interface ResultSummary {
@@ -93,8 +102,15 @@ export function buildRows(session: ExamSessionDoc, attempts: ExamAttemptDoc[]) {
   const pass = session.passPercent ?? null;
   const nblocks = normalizeBlocks(session);
   const firstBlock = nblocks[0]!.blockId;
+  const groupedBlocks = nblocks.filter((b) => b.groupsEnabled && b.groups.length);
   const rows: ResultRow[] = session.participants.map((p) => {
     const a = byKey.get(p.key);
+    // Guruh: urinish boshlanganda saqlangan snapshot (blockGroups), bo'lmasa joriy a'zolik
+    const groups: ResultRowGroup[] = groupedBlocks.flatMap((b) => {
+      const gid = a?.blockGroups?.[b.blockId] ?? groupOfMember(b, p.key)?.groupId;
+      const g = gid ? b.groups.find((x) => x.groupId === gid) : undefined;
+      return g ? [{ blockId: b.blockId, groupId: g.groupId, name: g.name }] : [];
+    });
     const c = (a?.counters ?? {}) as Record<string, number>;
     const finished = !!a && isFinished(a) && !!a.score;
     const percent =
@@ -127,6 +143,7 @@ export function buildRows(session: ExamSessionDoc, attempts: ExamAttemptDoc[]) {
       essayPending: finished ? a!.score!.essayPending : 0,
       rank: null,
       variant: variantLabelOf(nblocks, a?.fileVariants),
+      ...(groupedBlocks.length ? { groups } : {}),
       blocks: finished
         ? (a!.score!.blocks?.length
             ? a!.score!.blocks
@@ -171,3 +188,41 @@ export const sortRanked = (rows: ResultRow[]): ResultRow[] =>
     if (b.rank !== null) return 1;
     return a.fullName.localeCompare(b.fullName);
   });
+
+/**
+ * Guruhli bloklar kesimi: har guruh bo'yicha o'qituvchi, o'quvchilar soni, topshirganlar, o'rtacha ball/maksimum va
+ * o'rtacha foiz (blok balli bo'yicha). Guruhli blok yo'q bo'lsa bo'sh massiv.
+ */
+export function groupStatsOf(
+  session: ExamSessionDoc,
+  rows: ResultRow[],
+  teacherNames: Map<string, string>,
+) {
+  return normalizeBlocks(session)
+    .filter((b) => b.groupsEnabled && b.groups.length)
+    .map((b) => ({
+      blockId: b.blockId,
+      groups: b.groups.map((g) => {
+        const mine = rows.filter((r) =>
+          r.groups?.some((x) => x.blockId === b.blockId && x.groupId === g.groupId),
+        );
+        const scored = mine.flatMap((r) => {
+          const bs = r.blocks.find((x) => x.blockId === b.blockId);
+          return r.percent !== null && bs ? [bs] : [];
+        });
+        const avg = (f: (x: { earned: number; max: number }) => number) =>
+          scored.length ? round1(scored.reduce((n, x) => n + f(x), 0) / scored.length) : null;
+        return {
+          groupId: g.groupId,
+          name: g.name,
+          teacherId: g.teacherId,
+          teacherName: g.teacherId ? (teacherNames.get(g.teacherId) ?? null) : null,
+          participants: mine.length,
+          submitted: scored.length,
+          averageEarned: avg((x) => x.earned),
+          averageMax: avg((x) => x.max),
+          averagePercent: avg((x) => (x.max > 0 ? (x.earned / x.max) * 100 : 0)),
+        };
+      }),
+    }));
+}

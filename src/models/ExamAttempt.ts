@@ -154,6 +154,8 @@ export interface IExamAttempt {
   scoredAt: Date | null;
   /** Qayta ruxsat (continue): shu paytgacha deadline qisqartirilmaydi (sessiya vaqti o'zgarsa ham). Eski urinishlarda yo'q */
   retakeUntil?: Date | null;
+  /** Guruhli bloklar: boshlanganda snapshot `{blockId: groupId}` (guruh keyin o'zgarsa ham natija shu guruhga tegishli). Eski urinishlarda yo'q */
+  blockGroups?: Record<string, string>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -198,6 +200,7 @@ const schema = new Schema<IExamAttempt>(
     score: { type: Schema.Types.Mixed, default: null },
     scoredAt: { type: Date, default: null },
     retakeUntil: { type: Date, default: null },
+    blockGroups: { type: Schema.Types.Mixed, default: undefined },
   },
   { timestamps: true },
 );
