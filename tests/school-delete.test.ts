@@ -228,6 +228,24 @@ const SEEDERS: Record<string, Seeder> = {
     inputHash: 'h',
   }),
   financeCashDays: ({ sid, tag }) => ({ schoolId: sid, cashierId: oid(), date: `d-${tag}` }),
+  financeProviderTransactions: ({ sid, tag }) => ({
+    schoolId: sid,
+    provider: 'payme',
+    mode: 'live',
+    providerTxId: `tx-${sid}-${tag}`,
+    studentId: oid(),
+  }),
+  // native insert (validatsiyasiz): {schoolId, provider} unique bo'lgani uchun provider tag bilan farqlanadi
+  financeProviderConfigs: ({ sid, tag }) => ({
+    schoolId: sid,
+    provider: `p-${tag}`,
+    endpointRef: `ref-${sid}-${tag}`,
+  }),
+  financeAccounts: ({ sid, tag }) => ({
+    schoolId: sid,
+    studentId: oid(),
+    accountNo: `a-${sid}-${tag}`,
+  }),
   financeFiscalReceipts: ({ sid, tag }) => ({
     schoolId: sid,
     ledgerEntryId: oid(),

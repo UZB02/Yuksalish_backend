@@ -13,10 +13,13 @@ import { Contract } from '../../models/Contract';
 import { ContractAmendment } from '../../models/ContractAmendment';
 import { Discount } from '../../models/Discount';
 import { FeePlan } from '../../models/FeePlan';
+import { FinanceAccount } from '../../models/FinanceAccount';
 import { FinanceCounter } from '../../models/FinanceCounter';
 import { FinanceReminderLog } from '../../models/FinanceReminderLog';
 import { FiscalReceipt } from '../../models/FiscalReceipt';
 import { LedgerEntry } from '../../models/LedgerEntry';
+import { PaymentProviderConfig } from '../../models/PaymentProviderConfig';
+import { ProviderTransaction } from '../../models/ProviderTransaction';
 import { StudentBalance } from '../../models/StudentBalance';
 import { ClassSubject } from '../../models/ClassSubject';
 import { ExamAsset } from '../../models/ExamAsset';
@@ -189,6 +192,12 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchool('parentNotifyJobs', 'Ota-ona davomat xabari ishlari', ParentNotifyJob),
   bySchool('parentGradeJobs', 'Ota-ona baho xabari ishlari', ParentGradeJob),
   // Moliya (farzand yozuvlar -> ota yozuvlar). O'zgarmas modellar (jurnal, hisoblash, kelishuv) native o'chiriladi
+  // Onlayn to'lov (F5): provayder tranzaksiyalari jurnal yozuvlariga havola qiladi -> jurnaldan oldin
+  bySchool(
+    'financeProviderTransactions',
+    'Moliya: onlayn to‘lov tranzaksiyalari',
+    ProviderTransaction,
+  ),
   bySchoolNative('financeCharges', 'Moliya: oylik hisoblashlar', Charge),
   bySchoolNative('financeLedger', 'Moliya: jurnal yozuvlari', LedgerEntry),
   bySchool('financeBalances', "Moliya: o'quvchi qoldiqlari (kesh)", StudentBalance),
@@ -205,6 +214,13 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchool('financeBulkOperations', 'Moliya: ommaviy operatsiyalar', BulkOperation),
   bySchool('financeCashDays', 'Moliya: kassa kunlari', CashDay),
   bySchoolNative('financeFiscalReceipts', 'Moliya: fiskal cheklar', FiscalReceipt),
+  bySchool(
+    'financeProviderConfigs',
+    'Moliya: to‘lov provayderi sozlamalari',
+    PaymentProviderConfig,
+  ),
+  // Hisob raqamlari o'zgarmas (immutableCollection) -> native o'chiriladi
+  bySchoolNative('financeAccounts', 'Moliya: onlayn to‘lov hisob raqamlari', FinanceAccount),
   // Fayllar va import
   bySchool('photos', "Rasmlar (o'quvchi/o'qituvchi)", Photo),
   bySchool('importSessions', 'Import sessiyalari', ImportSession),

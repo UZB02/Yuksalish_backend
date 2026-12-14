@@ -15,6 +15,9 @@ import { isSuperadminCtx, type FinanceCtx } from './finance.runtime';
 import { isBalanceRace, ledgerService } from './ledger.service';
 import { fireFinanceEvent } from '../parent-notify/parent-notify.finance';
 
+/** Provayder orqali kelgan usullar: admin storno qila olmaydi (F5.0) */
+export const ONLINE_METHODS = ['payme', 'click'] as const;
+
 export type PayMethod = 'cash' | 'card_terminal' | 'bank';
 
 export interface PaymentInput {
@@ -364,6 +367,12 @@ export const paymentsService = {
         "Faqat to'lov va qaytarish storno qilinadi; boshqa yozuvlar qayta hisob orqali tuzatiladi",
       );
     if (orig.reversedById) throw AppError.conflict('Bu yozuv allaqachon storno qilingan');
+    // Onlayn (Payme/Click) yozuvlarni admin storno qila olmaydi: pul ota-onaga qaytmaydi, provayderda esa
+    // "o'tgan" qoladi. Qaytarish faqat provayder orqali (Payme CancelTransaction -> webhook storno, F5.1)
+    if (orig.method && (ONLINE_METHODS as readonly string[]).includes(orig.method))
+      throw AppError.conflict(
+        "Onlayn to'lov (Payme/Click) bu yerdan storno qilinmaydi: qaytarish faqat to'lov tizimi orqali",
+      );
 
     const settings = await getFinanceSettings(ctx.schoolId);
     const now = clock.now();

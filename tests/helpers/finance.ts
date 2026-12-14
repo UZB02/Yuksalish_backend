@@ -10,10 +10,13 @@ import { Contract } from '../../src/models/Contract';
 import { ContractAmendment } from '../../src/models/ContractAmendment';
 import { Discount } from '../../src/models/Discount';
 import { FeePlan } from '../../src/models/FeePlan';
+import { FinanceAccount } from '../../src/models/FinanceAccount';
 import { FinanceCounter } from '../../src/models/FinanceCounter';
 import { FiscalReceipt } from '../../src/models/FiscalReceipt';
 import { LedgerEntry } from '../../src/models/LedgerEntry';
 import { OpeningImportSession } from '../../src/models/OpeningImportSession';
+import { PaymentProviderConfig } from '../../src/models/PaymentProviderConfig';
+import { ProviderTransaction } from '../../src/models/ProviderTransaction';
 import { Setting } from '../../src/models/Setting';
 import { StudentBalance } from '../../src/models/StudentBalance';
 import { clock } from '../../src/utils/clock';
@@ -38,10 +41,13 @@ export const FIN_MODELS = [
   ContractAmendment,
   Discount,
   FeePlan,
+  FinanceAccount,
   FinanceCounter,
   FiscalReceipt,
   LedgerEntry,
   OpeningImportSession,
+  PaymentProviderConfig,
+  ProviderTransaction,
   StudentBalance,
 ];
 

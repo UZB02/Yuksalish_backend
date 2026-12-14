@@ -13,5 +13,6 @@ export async function getFinanceSettings(schoolId: string): Promise<FinanceSetti
     reminders: { ...FINANCE_DEFAULTS.reminders, ...((s.reminders as object) ?? {}) },
     contractFields: { ...FINANCE_DEFAULTS.contractFields, ...((s.contractFields as object) ?? {}) },
     contract: { ...FINANCE_DEFAULTS.contract, ...((s.contract as object) ?? {}) },
+    payme: { ...FINANCE_DEFAULTS.payme, ...((s.payme as object) ?? {}) },
   }) as unknown as FinanceSettings;
 }

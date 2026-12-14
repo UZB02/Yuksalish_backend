@@ -1,3 +1,4 @@
+import { isIP } from 'net';
 import { z } from 'zod';
 import { AppError } from '../../core/errors';
 import { somSchema } from '../../utils/money';
@@ -36,6 +37,27 @@ export interface FinanceSettings {
   contractFields: ContractFieldsSettings;
   /** Shartnoma PDF rekvizitlari va shartlar matni */
   contract: ContractTextSettings;
+  /** Onlayn to'lov (F5) bitta to'lovining eng kam summasi, so'm (Q12) */
+  onlineMin: number;
+  /** Onlayn to'lov bitta to'lovining eng ko'p summasi, so'm (Q12) */
+  onlineMax: number;
+  /** Payme sozlamalari (faqat superadmin). Ichma-ich obyekt: normalizeFinance to'ldiradi */
+  payme: PaymeSettings;
+  /**
+   * Payme webhook so'rovlari qabul qilinadigan IP/CIDR ro'yxati (Q9; rasmiy ro'yxat Payme hujjatidan).
+   * FAQAT GLOBAL qatlamda (assertFinanceScope): maktab override'i uni "muzlatib" qo'ymasligi uchun alohida
+   * yuqori darajadagi kalit (mergeLayers sayoz). BO'SH ro'yxat = HAMMASI RAD ETILADI (F5.1 webhook).
+   */
+  paymeIpAllowlist: string[];
+}
+
+export interface PaymeSettings {
+  /** Kassa sozlamasidagi hisob maydoni nomi (`params.account.<accountField>`) */
+  accountField: string;
+  /** Qarzi bo'lmagan faol o'quvchiga avans to'lovi (Q6) */
+  allowAdvance: boolean;
+  /** To'lovdan keyin ota-ona ilovasida qaytiladigan yo'l (faqat ichki yo'l, '/' bilan) */
+  returnPath: string;
 }
 
 export interface ReminderSettings {
@@ -94,7 +116,24 @@ export const FINANCE_DEFAULTS: FinanceSettings = {
   },
   contractFields: { pinfl: false, passport: false },
   contract: { termsText: '', bankName: '', account: '', mfo: '', directorName: '', tin: '' },
+  onlineMin: 1_000,
+  onlineMax: 20_000_000,
+  payme: { accountField: 'account', allowAdvance: true, returnPath: '' },
+  paymeIpAllowlist: [],
 };
+
+/** IPv4/IPv6 manzil yoki CIDR (IPv4 /8-32, IPv6 /16-128; /0 kabi "hamma" diapazonlar va zona '%' rad) */
+export function isIpOrCidr(v: string): boolean {
+  if (v.includes('%')) return false;
+  const [ip, bits, ...rest] = v.split('/');
+  if (rest.length) return false;
+  const kind = isIP(ip);
+  if (!kind) return false;
+  if (bits === undefined) return true;
+  if (!/^\d{1,3}$/.test(bits)) return false;
+  const n = Number(bits);
+  return kind === 4 ? n >= 8 && n <= 32 : n >= 16 && n <= 128;
+}
 
 const monthNo = z.number().int().min(1).max(12);
 const cutoffDay = z.number().int().min(1).max(31);
@@ -159,6 +198,33 @@ export const financeValuesSchema = z.object({
       tin: z.string().trim().max(20).optional(),
     })
     .optional(),
+  onlineMin: z.number().int().min(1).max(1_000_000_000).optional(),
+  onlineMax: z.number().int().min(1).max(1_000_000_000).optional(),
+  paymeIpAllowlist: z
+    .array(
+      z.string().trim().max(64).refine(isIpOrCidr, { message: "IP manzil yoki CIDR noto'g'ri" }),
+    )
+    .max(50)
+    .refine((a) => new Set(a).size === a.length, { message: 'Takrorlanmasligi kerak' })
+    .optional(),
+  payme: z
+    .object({
+      accountField: z
+        .string()
+        .trim()
+        .regex(/^[a-z][a-z0-9_]{0,31}$/, "Maydon nomi: kichik lotin harflari, raqam, '_'")
+        .optional(),
+      allowAdvance: z.boolean().optional(),
+      // Faqat ichki yo'l: '/' bilan boshlanadi, '//' va '\\' yo'q (ochiq yo'naltirish himoyasi)
+      returnPath: z
+        .string()
+        .trim()
+        .max(200)
+        .regex(/^(\/(?!\/)[A-Za-z0-9\-._~/?=&#]*)?$/, "Yo'l '/' bilan boshlanishi kerak")
+        .refine((v) => !v.includes('//') && !v.includes('\\'), { message: "Yo'l noto'g'ri" })
+        .optional(),
+    })
+    .optional(),
 });
 
 /** Ichma-ich obyektlarda yetishmayotgan kalitlarni standart bilan to'ldiradi (saqlashda ham, o'qishda ham) */
@@ -185,6 +251,8 @@ export function normalizeFinance(values: Record<string, unknown>): Record<string
     };
   if (out.contract)
     out.contract = { ...FINANCE_DEFAULTS.contract, ...(out.contract as Record<string, unknown>) };
+  if (out.payme)
+    out.payme = { ...FINANCE_DEFAULTS.payme, ...(out.payme as Record<string, unknown>) };
   return out;
 }
 
@@ -202,6 +270,12 @@ export function assertFinanceScope(
       { path: 'values.enabled', message: 'Moliya faqat maktab bo‘yicha yoqiladi' },
     ]);
   }
+  // Payme IP ro'yxati faqat global: maktab override'i global yangilanishni to'sib qo'ymasin
+  if (scope === 'school' && values && values.paymeIpAllowlist !== undefined) {
+    throw AppError.validation("Sozlamalar noto'g'ri", [
+      { path: 'values.paymeIpAllowlist', message: 'Payme IP ro‘yxati faqat global sozlamada' },
+    ]);
+  }
 }
 
 /** Birlashgan qiymat mantiqan to'g'rimi (eski saqlangan qiymatlar bilan ham o'tishi kerak) */
@@ -216,6 +290,14 @@ export function validateFinance(merged: Record<string, unknown>): void {
   ) {
     throw AppError.validation("Hisoblanadigan oylar noto'g'ri", [
       { path: 'billableMonths', message: "1..12 oralig'ida takrorsiz kamida bitta oy" },
+    ]);
+  }
+  // Onlayn chegaralar: eski saqlangan qiymatlarda maydon yo'q -> mergeLayers standartni beradi
+  const min = m.onlineMin ?? FINANCE_DEFAULTS.onlineMin;
+  const max = m.onlineMax ?? FINANCE_DEFAULTS.onlineMax;
+  if (min > max) {
+    throw AppError.validation("Onlayn to'lov chegaralari noto'g'ri", [
+      { path: 'onlineMin', message: "Eng kam summa eng ko'pidan katta bo'lmasligi kerak" },
     ]);
   }
 }

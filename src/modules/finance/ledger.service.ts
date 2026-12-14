@@ -48,6 +48,11 @@ interface InternalEntry extends Omit<NewEntry, 'type'> {
 
 /** reverse() ni kengaytirish: reversal bilan BIR tranzaksiyada bajariladigan qo'shimcha ish */
 export interface ReverseOptions {
+  /**
+   * Onlayn (payme/click) yozuvni storno qilishga ruxsat. FAQAT provayder webhook yo'li (Payme
+   * CancelTransaction, F5.1) beradi; aks holda 409 (pul provayderda "o'tgan" qoladi)
+   */
+  allowOnline?: boolean;
   /** Storno yozuvining biznes kuni (Toshkent) */
   businessDate?: string;
   /** Storno lahzasi (businessDate shundan hisoblangan) */
@@ -240,6 +245,10 @@ export const ledgerService = {
     if (!orig) throw AppError.notFound('Jurnal yozuvi topilmadi');
     if (orig.type === 'reversal') throw AppError.conflict("Stornoni storno qilib bo'lmaydi");
     if (orig.reversedById) throw AppError.conflict('Bu yozuv allaqachon storno qilingan');
+    if (!opts.allowOnline && (orig.method === 'payme' || orig.method === 'click'))
+      throw AppError.conflict(
+        "Onlayn to'lov (Payme/Click) bu yerdan storno qilinmaydi: qaytarish faqat to'lov tizimi orqali",
+      );
 
     for (let attempt = 0; ; attempt++) {
       try {

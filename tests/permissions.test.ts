@@ -221,6 +221,7 @@ describe('Ruxsatlar (permissions)', () => {
       'finance.manage',
       'finance.approve',
       'finance.reports',
+      'finance.providers',
     ]);
     expect(res.body.data[0]).toEqual(
       expect.objectContaining({

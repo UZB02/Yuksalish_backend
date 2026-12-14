@@ -196,6 +196,13 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
     label: 'Moliya: hisobotlar',
     roles: ['school_admin'],
   },
+  {
+    // Payme/Click kalitlarini kiritish (F5). Berish faqat superadmin: school-admins endpointlari superadmin-only (M5)
+    key: 'finance.providers',
+    group: 'Moliya',
+    label: "Moliya: onlayn to'lov kalitlarini kiritish (Payme)",
+    roles: ['school_admin'],
+  },
 ];
 
 export const ALL_PERMISSION_KEYS = PERMISSION_CATALOG.map((p) => p.key);
