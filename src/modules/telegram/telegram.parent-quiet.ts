@@ -19,16 +19,24 @@ export const tashkentAt = (date: string, hour: number) =>
  * - ish kuni 21:00 dan keyin yoki dam olish kuni: keyingi ish kuni 07:00
  * `workdays`: ISO hafta kunlari (1 = dushanba). Bo'sh ro'yxat: faqat tungi qoida (dam olish kuni yo'q deb olinadi)
  */
-export function quietAwareSendAfter(now: Date, workdays: number[]): Date {
+export function quietAwareSendAfter(
+  now: Date,
+  workdays: number[],
+  /** Ruxsat etilgan soatlar oynasi (standart 07:00-21:00); masalan o'qituvchilarga 08:00-20:00 */
+  window: { startHour: number; endHour: number } = {
+    startHour: QUIET_END_HOUR,
+    endHour: QUIET_START_HOUR,
+  },
+): Date {
   const date = tashkentDate(now);
   const hour = Math.floor(((now.getTime() + TASHKENT_OFFSET_MS) % 86_400_000) / 3_600_000);
   const isWorkday = workdays.length === 0 || workdays.includes(isoWeekday(date));
   if (isWorkday) {
-    if (hour >= QUIET_END_HOUR && hour < QUIET_START_HOUR) return now;
-    if (hour < QUIET_END_HOUR) return tashkentAt(date, QUIET_END_HOUR);
+    if (hour >= window.startHour && hour < window.endHour) return now;
+    if (hour < window.startHour) return tashkentAt(date, window.startHour);
   }
   const next = workdays.length === 0 ? addDaysStr(date, 1) : nextWorkday(date, workdays);
-  return tashkentAt(next, QUIET_END_HOUR);
+  return tashkentAt(next, window.startHour);
 }
 
 /** Maktab ish kunlari (`telegram.workdays`, bo'lmasa `attendance.workingWeekdays`) bilan hisoblaydi. P4b/P4c ishlatadi */

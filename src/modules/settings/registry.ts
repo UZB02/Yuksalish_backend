@@ -29,6 +29,13 @@ import {
   telegramValuesSchema,
   validateTelegram,
 } from './telegram.settings';
+import {
+  TEACHER_ACTIVITY_DEFAULTS,
+  TEACHER_ACTIVITY_KEY,
+  normalizeTeacherActivity,
+  teacherActivityValuesSchema,
+  validateTeacherActivity,
+} from './teacherActivity.settings';
 import { TIMETABLE_DEFAULTS, TIMETABLE_KEY, timetableValuesSchema } from './timetable.settings';
 import {
   PUBLIC_DEFAULTS,
@@ -158,6 +165,14 @@ export const SETTING_DEFS: Record<string, SettingDef> = {
     normalize: normalizeFinance,
     validateMerged: validateFinance,
     validateScope: assertFinanceScope,
+  },
+  // O'qituvchilar faolligi: faqat superadmin yozadi (writeRoles standarti); reytingga ta'sir qilmaydi
+  [TEACHER_ACTIVITY_KEY]: {
+    key: TEACHER_ACTIVITY_KEY,
+    defaults: TEACHER_ACTIVITY_DEFAULTS as unknown as Obj,
+    valuesSchema: teacherActivityValuesSchema,
+    normalize: normalizeTeacherActivity,
+    validateMerged: validateTeacherActivity,
   },
   // Imtihon: yozish — superadmin (hammasi) yoki exams.manage li maktab admini (enabled dan tashqari).
   // Reytingni qayta hisoblashga ta'sir qilmaydi (ratings.events faqat scoring/rating/attendance).

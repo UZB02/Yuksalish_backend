@@ -12,6 +12,12 @@ import { ClassSubject } from '../../src/models/ClassSubject';
 import { Subject } from '../../src/models/Subject';
 import { SubjectGrade } from '../../src/models/SubjectGrade';
 import { TimetableVersion } from '../../src/models/TimetableVersion';
+import { SchoolCalendarDay } from '../../src/models/SchoolCalendarDay';
+import { TeacherActivityDaily } from '../../src/models/TeacherActivityDaily';
+import { TeacherActivityRun } from '../../src/models/TeacherActivityRun';
+import { TeacherLeave } from '../../src/models/TeacherLeave';
+import { TeacherWarning } from '../../src/models/TeacherWarning';
+import { TeacherWarningEval } from '../../src/models/TeacherWarningEval';
 import { LessonOverride } from '../../src/models/LessonOverride';
 import { Setting } from '../../src/models/Setting';
 import { PasswordResetCode } from '../../src/models/PasswordResetCode';
@@ -89,6 +95,12 @@ const ALL_MODELS: { init(): Promise<unknown>; deleteMany(f: object): PromiseLike
   SubjectGrade,
   TimetableVersion,
   LessonOverride,
+  SchoolCalendarDay,
+  TeacherActivityDaily,
+  TeacherActivityRun,
+  TeacherLeave,
+  TeacherWarning,
+  TeacherWarningEval,
   BrandingAsset,
   TelegramBotConfig,
   BackupSettings,

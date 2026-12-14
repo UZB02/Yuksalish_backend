@@ -29,6 +29,7 @@ import { superadminsRouter } from './modules/superadmins/superadmins.routes';
 import { teachersRouter } from './modules/teachers/teachers.routes';
 import { journalRouter } from './modules/journal/journal.routes';
 import { telegramRouter } from './modules/telegram/telegram.routes';
+import { teacherActivityRouter } from './modules/teacher-activity/teacher-activity.routes';
 import { timetableRouter } from './modules/timetable/timetable.routes';
 
 export const apiRouter = Router();
@@ -63,3 +64,4 @@ apiRouter.use('/exams', examsRouter);
 apiRouter.use('/parents', parentsRouter);
 apiRouter.use('/parent-announcements', parentAnnouncementsRouter);
 apiRouter.use('/finance', financeRouter);
+apiRouter.use('/teacher-activity', teacherActivityRouter);

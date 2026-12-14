@@ -18,6 +18,8 @@ import { runParentDigests } from '../modules/parent-notify/parent-notify.digest'
 import { runFinanceReminders } from '../modules/parent-notify/parent-notify.finance';
 import { runCharges } from '../modules/finance/charges.service';
 import { runFinanceReconcile } from '../modules/finance/finance.reconcile';
+import { runTeacherActivity } from '../modules/teacher-activity/activity.job';
+import { runWarningEvaluations } from '../modules/teacher-activity/activity.warnings.job';
 
 /** Rejalashtirilgan vazifalar (JOBS_ENABLED=false bilan o'chiriladi) */
 export function startJobs(): void {
@@ -29,6 +31,26 @@ export function startJobs(): void {
   startParentNotifyWorker();
   // Ota-onalarga e'lonlar: 'sending' e'lonlarni receipt va Telegram navbatiga yetkazish (har 10 s)
   startAnnouncementWorker();
+  // Har kuni 01:30: o'qituvchilar faolligi (oxirgi 14 kun, bugunsiz; maktablar ketma-ket, 02:00 reytingdan oldin)
+  cron.schedule(
+    '30 1 * * *',
+    () => {
+      runTeacherActivity()
+        .then((r) => logger.info(r, "O'qituvchilar faolligi hisobi tugadi"))
+        .catch((err) => logger.error({ err }, "O'qituvchilar faolligi hisobi xatosi"));
+    },
+    { timezone: 'Asia/Tashkent' },
+  );
+  // Har soat boshida: o'qituvchilar ogohlantirishlari haftalik baholash (maktabning kuni/vaqti kelganlar uchun)
+  cron.schedule(
+    '0 * * * *',
+    () => {
+      runWarningEvaluations()
+        .then((r) => logger.info(r, "O'qituvchilar ogohlantirishlari baholandi"))
+        .catch((err) => logger.error({ err }, "O'qituvchilar ogohlantirishlari xatosi"));
+    },
+    { timezone: 'Asia/Tashkent' },
+  );
   // Har kuni 02:00 (Asia/Tashkent): barcha faol maktablar reytingini qayta hisoblash
   cron.schedule(
     '0 2 * * *',

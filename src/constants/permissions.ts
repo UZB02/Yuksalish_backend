@@ -40,6 +40,12 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
     roles: ['school_admin'],
   },
   {
+    key: 'teachers.activity',
+    group: "O'qituvchilar",
+    label: "O'qituvchilar faolligi: ko'rish, kalendar va ta'tillarni yuritish",
+    roles: ['school_admin'],
+  },
+  {
     key: 'scores.create',
     group: 'Baholar',
     label: "Ball qo'yish",

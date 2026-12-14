@@ -94,6 +94,36 @@ const SEEDERS: Record<string, Seeder> = {
     groupKey: null,
     targetTeacherId: oid(),
   }),
+  teacherActivityDaily: ({ sid, tag }) => ({
+    schoolId: sid,
+    teacherId: oid(),
+    date: `2026-11-${tag.slice(-1).padStart(2, '0')}`,
+    planned: 1,
+  }),
+  teacherLeaves: ({ sid }) => ({
+    schoolId: sid,
+    teacherId: oid(),
+    from: '2026-11-16',
+    to: '2026-11-17',
+  }),
+  teacherWarnings: ({ sid, tag }) => ({
+    schoolId: sid,
+    teacherId: oid(),
+    weekKey: `2026-11-${tag.slice(-1).padStart(2, '0')}`,
+    level: 1,
+  }),
+  teacherWarningEvals: ({ sid, tag }) => ({
+    schoolId: sid,
+    weekKey: `2026-11-${tag.slice(-1).padStart(2, '0')}`,
+    evaluatedAt: new Date(),
+  }),
+  schoolCalendarDays: ({ sid }) => ({
+    scope: 'school',
+    schoolId: sid,
+    from: '2026-11-16',
+    to: '2026-11-17',
+    title: 'Ta`til',
+  }),
   timetableVersions: ({ sid }) => ({ schoolId: sid, classId: oid(), status: 'draft' }),
   classSubjects: ({ sid }) => ({
     schoolId: sid,

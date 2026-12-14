@@ -194,6 +194,7 @@ describe('Ruxsatlar (permissions)', () => {
       'students.view',
       'students.manage',
       'teachers.manage',
+      'teachers.activity',
       'scores.create',
       'scores.edit',
       'grades.create',

@@ -35,6 +35,8 @@ export interface EnqueueItem {
   parseMode?: 'HTML' | 'MarkdownV2';
   /** Odatda chatId foydalanuvchidan olinadi; uzilish xabari kabi hollarda aniq beriladi */
   chatId?: number;
+  /** Eng erta yuborish vaqti (standart: darhol) */
+  sendAfter?: Date;
 }
 
 function rowsFor(item: EnqueueItem, chatId: number) {
@@ -45,6 +47,7 @@ function rowsFor(item: EnqueueItem, chatId: number) {
     text,
     parseMode: item.parseMode ?? null,
     kind: item.kind,
+    ...(item.sendAfter ? { sendAfter: item.sendAfter } : {}),
     ...(item.dedupeKey
       ? { dedupeKey: parts.length > 1 ? `${item.dedupeKey}#${i + 1}` : item.dedupeKey }
       : {}),

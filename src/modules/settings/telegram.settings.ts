@@ -14,6 +14,8 @@ export interface TelegramNotifyToggles {
   examResults: boolean;
   /** Imtihondan 30 daqiqa oldin nazoratchilarga eslatma */
   examReminders: boolean;
+  /** O'qituvchilar faolligi: haftalik yig'ma rahbariyatga */
+  teacherActivity: boolean;
 }
 
 /** Maktabning Telegram bot sozlamalari (saqlangan ko'rinish; null = avtomatik) */
@@ -41,6 +43,7 @@ export const NOTIFY_DEFAULTS: TelegramNotifyToggles = {
   ratingResults: true,
   examResults: true,
   examReminders: true,
+  teacherActivity: true,
 };
 
 export const TELEGRAM_DEFAULTS: TelegramSettings = {
@@ -82,6 +85,7 @@ export const telegramValuesSchema = z.object({
       ratingResults: z.boolean().optional(),
       examResults: z.boolean().optional(),
       examReminders: z.boolean().optional(),
+      teacherActivity: z.boolean().optional(),
     })
     .optional(),
   dailyReportAbsentNames: z.boolean().optional(),

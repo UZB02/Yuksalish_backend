@@ -59,6 +59,11 @@ import { SubjectGrade } from '../../models/SubjectGrade';
 import { TelegramLinkToken } from '../../models/TelegramLinkToken';
 import { TelegramOutbox } from '../../models/TelegramOutbox';
 import { TimetableVersion } from '../../models/TimetableVersion';
+import { SchoolCalendarDay } from '../../models/SchoolCalendarDay';
+import { TeacherActivityDaily } from '../../models/TeacherActivityDaily';
+import { TeacherLeave } from '../../models/TeacherLeave';
+import { TeacherWarning } from '../../models/TeacherWarning';
+import { TeacherWarningEval } from '../../models/TeacherWarningEval';
 import { User } from '../../models/User';
 
 /**
@@ -160,6 +165,12 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   bySchool('lessonOverrides', "Bir martalik dars o'zgarishlari", LessonOverride),
   bySchool('timetableVersions', 'Dars jadvali versiyalari', TimetableVersion),
   bySchool('classSubjects', "Sinf-fan-o'qituvchi kurslari", ClassSubject),
+  // O'qituvchilar faolligi (global kalendar yozuvlarida schoolId null: ularga tegilmaydi)
+  bySchool('teacherActivityDaily', "O'qituvchilar kunlik faolligi", TeacherActivityDaily),
+  bySchool('teacherLeaves', "O'qituvchi ta'tillari", TeacherLeave),
+  bySchool('teacherWarnings', "O'qituvchilar ogohlantirishlari", TeacherWarning),
+  bySchool('teacherWarningEvals', 'Haftalik baholash belgilari', TeacherWarningEval),
+  bySchool('schoolCalendarDays', "Maktab kalendari (ta'til/bayram)", SchoolCalendarDay),
   // Reyting
   bySchool('ratingResults', 'Reyting natijalari arxivi', RatingResult),
   bySchool('ratingDailyRanks', "Reyting kunlik o'rinlari", RatingDailyRank),
@@ -268,6 +279,8 @@ export const SWEEP_KEYS = [
  * TelegramBotConfig: platforma darajasida yagona hujjat, maktabga bog'lanmagan.
  */
 export const PURGE_EXEMPT: Record<string, string> = {
+  TeacherActivityRun:
+    "Tungi faollik hisobi jurnali (platforma darajasida, maktabga bog'lanmagan; faqat maktab id satrlari xato matnida)",
   School: "O'chirish ketma-ketligining eng OXIRGI qadami (schools.delete.ts)",
   TelegramBotConfig: "Platforma darajasida yagona hujjat (maktabga bog'lanmagan)",
   BackupSettings: "Zaxira botining platforma sozlamasi (maktabga bog'lanmagan)",
