@@ -15,6 +15,10 @@ import { addDaysStr, todayTashkent } from '../../utils/clock';
 import { isoWeekday } from '../../utils/dates';
 import { isId } from '../../utils/helpers';
 import { ATTENDANCE_KEY, type AttendanceSettings } from '../settings/attendance.settings';
+import {
+  TEACHER_ACTIVITY_KEY,
+  type TeacherActivitySettings,
+} from '../settings/teacherActivity.settings';
 import { settingsService } from '../settings/settings.service';
 import { rangeDays } from './activity.schema';
 
@@ -224,12 +228,59 @@ export interface TeacherRow extends Summary {
   isActive: boolean;
   lastActivityAt: Date | null;
   lastWriteDate: string | null;
+  /** fan nomlari (ko'pi bilan 3, eng ko'p rejadagi darsli birinchi) */
+  subjects: string[];
 }
+
+const MAX_SUBJECTS = 3;
+
+/** Qatorlardagi slotlardan o'qituvchi -> fan nomlari (planned yig'indisi kamayish, keyin nom bo'yicha) */
+async function subjectNamesByTeacher(rows: Row[]) {
+  const counts = new Map<string, Map<string, number>>();
+  for (const r of rows) {
+    const t = String(r.teacherId);
+    const m = counts.get(t) ?? new Map<string, number>();
+    for (const sl of r.slots) {
+      const k = String(sl.subjectId);
+      m.set(k, (m.get(k) ?? 0) + sl.planned);
+    }
+    counts.set(t, m);
+  }
+  const ids = new Set<string>();
+  for (const m of counts.values()) for (const k of m.keys()) ids.add(k);
+  const subs = ids.size
+    ? await Subject.find({ _id: { $in: [...ids] } })
+        .select('name')
+        .lean()
+    : [];
+  const names = new Map(subs.map((x) => [String(x._id), x.name as string]));
+  const out = new Map<string, string[]>();
+  for (const [t, m] of counts) {
+    out.set(
+      t,
+      [...m.entries()]
+        .map(([id, n]) => ({ name: names.get(id), n }))
+        .filter((x): x is { name: string; n: number } => !!x.name)
+        .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
+        .slice(0, MAX_SUBJECTS)
+        .map((x) => x.name),
+    );
+  }
+  return out;
+}
+
+const mondayOfStr = (d: string) => addDaysStr(d, -(isoWeekday(d) - 1));
 
 export const activityReadService = {
   async teachers(
     schoolId: string,
-    q: { from: string; to: string; subjectId?: string; classId?: string },
+    q: {
+      from: string;
+      to: string;
+      subjectId?: string;
+      classId?: string;
+      includeInactive?: boolean;
+    },
   ) {
     const { pendingFrom, mode } = await pendingFromOf(schoolId);
     const days = rangeDays(q.from, q.to);
@@ -248,8 +299,14 @@ export const activityReadService = {
       by.set(k, arr);
     }
     const filtered = !!(q.classId || q.subjectId);
-    const shown = users.filter((u) => u.isActive || by.has(String(u._id)));
-    const last = await lastActivity(schoolId, shown);
+    const includeInactive = q.includeInactive ?? true;
+    const shown = users.filter((u) =>
+      includeInactive ? u.isActive || by.has(String(u._id)) : u.isActive,
+    );
+    const [last, subj] = await Promise.all([
+      lastActivity(schoolId, shown),
+      subjectNamesByTeacher(rows),
+    ]);
     const out: TeacherRow[] = [];
     for (const u of shown) {
       const id = String(u._id);
@@ -264,6 +321,7 @@ export const activityReadService = {
         ...sum,
         lastActivityAt: la?.lastActivityAt ?? null,
         lastWriteDate: la?.lastWriteDate ?? null,
+        subjects: subj.get(id) ?? [],
       });
     }
     return {
@@ -275,6 +333,95 @@ export const activityReadService = {
       minWeeklyLessons: MIN_WEEKLY_LESSONS,
       teachers: out,
       lastRun: await lastRun(),
+    };
+  },
+
+  /** Issiqlik xaritasi: o'qituvchi x hafta (yakunlangan kunlar; pending hisobga kirmaydi) */
+  async weeks(
+    schoolId: string,
+    q: {
+      weeks: number;
+      to?: string;
+      subjectId?: string;
+      classId?: string;
+      includeInactive?: boolean;
+    },
+  ) {
+    const { pendingFrom } = await pendingFromOf(schoolId);
+    const to = q.to ?? addDaysStr(todayTashkent(), -1);
+    const lastStart = mondayOfStr(to);
+    const starts = Array.from({ length: q.weeks }, (_, i) =>
+      addDaysStr(lastStart, -7 * (q.weeks - 1 - i)),
+    );
+    const from = starts[0] as string;
+    const end = addDaysStr(lastStart, 6);
+    const filter: SlotFilter = { classId: q.classId, subjectId: q.subjectId };
+    const filtered = !!(q.classId || q.subjectId);
+    const includeInactive = q.includeInactive ?? false;
+
+    const [rows, users, settings] = await Promise.all([
+      loadRows(schoolId, from, end),
+      User.find({ schoolId: new Types.ObjectId(schoolId), role: 'teacher' })
+        .select('fullName isActive')
+        .sort({ fullName: 1, _id: 1 })
+        .lean(),
+      settingsService.getEffective<TeacherActivitySettings>(TEACHER_ACTIVITY_KEY, schoolId),
+    ]);
+    const by = new Map<string, Row[]>();
+    for (const r of rows) {
+      const k = String(r.teacherId);
+      const arr = by.get(k) ?? [];
+      arr.push(r);
+      by.set(k, arr);
+    }
+    const subj = await subjectNamesByTeacher(rows);
+
+    const teachers = [];
+    for (const u of users) {
+      const id = String(u._id);
+      const mine = by.get(id) ?? [];
+      if (!(includeInactive ? u.isActive || mine.length > 0 : u.isActive)) continue;
+      const total = summarize(mine, pendingFrom, q.weeks * 7, filter);
+      if (filtered && total.planned === 0 && total.pendingDays === 0) continue;
+      const perWeek = new Map<string, Row[]>();
+      for (const r of mine) {
+        const ws = mondayOfStr(r.date);
+        const arr = perWeek.get(ws) ?? [];
+        arr.push(r);
+        perWeek.set(ws, arr);
+      }
+      const weeks = starts.map((weekStart) => {
+        const wr = perWeek.get(weekStart) ?? [];
+        const w = summarize(wr, pendingFrom, 7, filter);
+        return {
+          weekStart,
+          planned: w.planned,
+          graded: w.graded,
+          gradedPct: w.gradedPct,
+          excludedDays: wr.filter((r) => r.date < pendingFrom && r.excluded).length,
+        };
+      });
+      teachers.push({
+        id,
+        fullName: u.fullName,
+        isActive: u.isActive,
+        subjects: subj.get(id) ?? [],
+        total: { planned: total.planned, graded: total.graded, gradedPct: total.gradedPct },
+        weeks,
+      });
+    }
+    // hafta oxiri hali yakunlanmagan (backdate oynasi) bo'lsa hasPending
+    return {
+      weeks: starts.map((weekStart) => {
+        const weekEnd = addDaysStr(weekStart, 6);
+        return {
+          weekStart,
+          weekEnd,
+          hasPending: weekEnd >= pendingFrom,
+        };
+      }),
+      teachers,
+      threshold: settings.minGradedPct,
     };
   },
 

@@ -28,6 +28,7 @@ import {
   teacherIdParams,
   teachersQuery,
   warningsQuery,
+  weeksQuery,
 } from './activity.schema';
 
 /**
@@ -209,6 +210,16 @@ teacherActivityRouter.get(
   validate({ query: teachersQuery }),
   asyncHandler(async (req, res) => {
     ok(res, await activityReadService.teachers(sid(req), req.query as never));
+  }),
+);
+// Haftalik issiqlik xaritasi: o'qituvchi x hafta
+teacherActivityRouter.get(
+  '/weeks',
+  ...staff,
+  tenant,
+  validate({ query: weeksQuery }),
+  asyncHandler(async (req, res) => {
+    ok(res, await activityReadService.weeks(sid(req), req.query as never));
   }),
 );
 // Eslatma: '/teachers/export.xlsx' '/teachers/:id' dan OLDIN

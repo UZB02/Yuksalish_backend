@@ -29,14 +29,31 @@ const resolveRange = (q: { from?: string; to?: string }, ctx: z.RefinementCtx) =
   return { from, to };
 };
 
+const boolQuery = z
+  .enum(['true', 'false'])
+  .transform((v) => v === 'true')
+  .optional();
+
 export const teachersQuery = z
   .object({
     from: dateStrSchema.optional(),
     to: dateStrSchema.optional(),
     subjectId: objectIdSchema.optional(),
     classId: objectIdSchema.optional(),
+    /** standart true (eski xatti-harakat: ma'lumoti bor nofaollar ham chiqadi) */
+    includeInactive: boolQuery,
   })
   .transform((q, ctx) => ({ ...q, ...resolveRange(q, ctx) }));
+export const MIN_WEEKS = 4;
+export const MAX_WEEKS = 26;
+export const weeksQuery = z.object({
+  weeks: z.coerce.number().int().min(MIN_WEEKS).max(MAX_WEEKS).default(8),
+  to: dateStrSchema.optional(),
+  subjectId: objectIdSchema.optional(),
+  classId: objectIdSchema.optional(),
+  /** standart false: nofaol o'qituvchilar chiqmaydi */
+  includeInactive: boolQuery,
+});
 export const rangeQuery = z
   .object({ from: dateStrSchema.optional(), to: dateStrSchema.optional() })
   .transform((q, ctx) => resolveRange(q, ctx));

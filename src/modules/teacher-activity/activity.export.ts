@@ -28,6 +28,7 @@ export async function renderTeachersExcel(
     'Oxirgi faollik',
     'Jadvalsiz',
     "Kam ma'lumot",
+    'Fanlar',
   ]);
   head.font = { bold: true };
   for (const t of teachers) {
@@ -44,6 +45,7 @@ export async function renderTeachersExcel(
       fmtDate(t.lastActivityAt),
       t.noTimetable ? 'ha' : '',
       t.lowData ? 'ha' : '',
+      (t.subjects ?? []).join(', '),
     ]);
   }
   ws.columns.forEach((c, i) => (c.width = i === 0 ? 32 : 16));
