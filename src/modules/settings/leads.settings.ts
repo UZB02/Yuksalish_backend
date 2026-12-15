@@ -36,6 +36,12 @@ export interface LeadsSettings {
   lostReasons: string[];
   /** Rad etilgan lid shaxsiy ma'lumotlarini saqlash muddati, kun */
   retentionDays: number;
+  /** L7: shaxsiy ma'lumotni avtomatik tozalash yoqilganmi (standart: o'chiq). Faqat superadmin o'zgartiradi */
+  purgeEnabled: boolean;
+  /** L7: qabul qilingan (won) lid shaxsiy ma'lumotini saqlash muddati (konversiyadan), kun */
+  wonRetentionDays: number;
+  /** L7: shuncha kun harakatsiz ochiq lid avtomatik "Eskirgan" deb rad etiladi, kun */
+  staleDays: number;
   /** Yangi lidga birinchi aloqa muddati, soat */
   firstContactSlaHours: number;
   /** 'own' bo'lsa leads.view egasi faqat o'ziga biriktirilgan lidlarni ko'radi */
@@ -74,6 +80,9 @@ export const LEADS_DEFAULTS: LeadsSettings = {
     'Boshqa',
   ],
   retentionDays: 365,
+  purgeEnabled: false,
+  wonRetentionDays: 90,
+  staleDays: 365,
   firstContactSlaHours: 24,
   ownerScope: 'all',
   documents: [
@@ -139,6 +148,19 @@ export const leadsValuesSchema = z.object({
     .number()
     .int("Butun son bo'lishi kerak")
     .min(1, "Kamida 1 kun bo'lishi kerak")
+    .max(3650, '3650 kundan oshmasligi kerak')
+    .optional(),
+  purgeEnabled: z.boolean().optional(),
+  wonRetentionDays: z
+    .number()
+    .int("Butun son bo'lishi kerak")
+    .min(1, "Kamida 1 kun bo'lishi kerak")
+    .max(3650, '3650 kundan oshmasligi kerak')
+    .optional(),
+  staleDays: z
+    .number()
+    .int("Butun son bo'lishi kerak")
+    .min(30, "Kamida 30 kun bo'lishi kerak")
     .max(3650, '3650 kundan oshmasligi kerak')
     .optional(),
   firstContactSlaHours: z.number().int().min(1).max(720).optional(),
@@ -217,9 +239,16 @@ export async function guardLeadsWrite(
   if (body.values && 'enabled' in body.values) {
     throw AppError.forbidden("Lidlar modulini yoqish/o'chirishni faqat superadmin bajaradi");
   }
+  if (body.values && 'purgeEnabled' in body.values) {
+    throw AppError.forbidden("Ma'lumotni avtomatik tozalashni yoqish/o'chirishni faqat superadmin bajaradi");
+  }
   const schoolId = actor.schoolId as string;
   const stored = await settingsStore.get<Record<string, unknown>>('school', schoolId, LEADS_KEY);
-  const keepEnabled = stored && 'enabled' in stored ? { enabled: stored.enabled } : null;
+  const keep = {
+    ...(stored && 'enabled' in stored ? { enabled: stored.enabled } : {}),
+    ...(stored && 'purgeEnabled' in stored ? { purgeEnabled: stored.purgeEnabled } : {}),
+  };
+  const keepEnabled = Object.keys(keep).length ? keep : null;
   if (!body.values) return { ...body, schoolId, values: keepEnabled };
   return { ...body, schoolId, values: { ...body.values, ...keepEnabled } };
 }

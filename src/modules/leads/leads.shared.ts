@@ -22,6 +22,11 @@ export async function findLead(lc: LeadCtx, id: string): Promise<LeadDoc> {
   return lead;
 }
 
+/** Tozalangan (PII o'chirilgan) lidda amal bajarib bo'lmaydi: 409 */
+export function assertNotPurged(lead: { piiPurgedAt?: Date | null }) {
+  if (lead.piiPurgedAt) throw AppError.conflict("Ma'lumot tozalangan");
+}
+
 /** Ro'yxat/doska filtri uchun asos: maktab + o'chirilmagan + ownerScope */
 export function baseFilter(lc: LeadCtx): Record<string, unknown> {
   return {
@@ -112,6 +117,7 @@ export async function openLeadsByPhone(schoolId: string, phone: string, excludeI
     schoolId,
     isDeleted: false,
     stage: { $in: LEAD_OPEN_STAGES },
+    piiPurgedAt: null,
     $or: [{ phone }, { phone2: phone }],
     ...(excludeId ? { _id: { $ne: excludeId } } : {}),
   })

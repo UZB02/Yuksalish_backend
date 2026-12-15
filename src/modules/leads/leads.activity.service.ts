@@ -3,7 +3,7 @@ import { LeadActivity } from '../../models/LeadActivity';
 import { clock } from '../../utils/clock';
 import type { LeadCtx } from './leads.gate';
 import type { ActivityBody } from './leads.schema';
-import { findLead, userNames } from './leads.shared';
+import { assertNotPurged, findLead, userNames } from './leads.shared';
 
 export const leadActivityService = {
   /** Yangi birinchi. Tahrir/o'chirish yo'q */
@@ -36,6 +36,7 @@ export const leadActivityService = {
 
   async add(lc: LeadCtx, leadId: string, input: ActivityBody) {
     const lead = await findLead(lc, leadId);
+    assertNotPurged(lead);
     const a = await LeadActivity.create({
       schoolId: lc.schoolId,
       leadId: lead._id,

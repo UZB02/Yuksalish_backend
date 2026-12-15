@@ -10,6 +10,7 @@ import { runExamSweeper } from '../modules/exam-client/exam-client.sweeper';
 import { runBackupTickSafe } from '../modules/telegram/telegram.backup-job';
 import { runBlockReminders, runExamReminders } from '../modules/telegram/telegram.exams';
 import { runExamCandidatePurge } from '../modules/exams/sessions/candidates.service';
+import { runLeadPurge } from '../modules/leads/leads.purge.service';
 import { runTimetablePurge } from '../modules/timetable/timetable.purge';
 import { runSchoolTrashPurge } from '../modules/schools/schools.delete';
 import { runParentImageCleanup } from '../modules/parent-announcements/announcements.images.service';
@@ -88,6 +89,11 @@ export function startJobs(): void {
     () => {
       void runTimetablePurge();
       runExamCandidatePurge().catch((err) => logger.error({ err }, 'Nomzod PII tozalash xatosi'));
+      runLeadPurge()
+        .then((r) => {
+          if (r.stale || r.lost || r.won) logger.info(r, 'Lid PII tozalash tugadi');
+        })
+        .catch((err) => logger.error({ err }, 'Lid PII tozalash xatosi'));
     },
     { timezone: 'Asia/Tashkent' },
   );

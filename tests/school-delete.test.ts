@@ -222,6 +222,7 @@ const SEEDERS: Record<string, Seeder> = {
   }),
   importSessions: ({ sid }) => ({ schoolId: sid, userId: oid(), expiresAt: FUTURE }),
   parentImportSessions: ({ sid }) => ({ schoolId: sid, userId: oid(), expiresAt: FUTURE }),
+  leadImportSessions: ({ sid }) => ({ schoolId: sid, userId: oid(), expiresAt: FUTURE }),
   openingImportSessions: ({ sid }) => ({
     schoolId: sid,
     userId: oid(),

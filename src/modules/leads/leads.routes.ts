@@ -1,9 +1,12 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
+import { AppError } from '../../core/errors';
 import { asyncHandler } from '../../core/asyncHandler';
 import { created, ok } from '../../core/response';
 import { authenticate } from '../../middlewares/authenticate';
 import { requirePermission } from '../../middlewares/authorize';
+import { leadImportLimiter } from '../../middlewares/rateLimiters';
 import { tenant } from '../../middlewares/tenant';
+import { uploadXlsx } from '../students/students.upload';
 import { validate } from '../../middlewares/validate';
 import type { LeadTaskStatus } from '../../models/LeadTask';
 import { leadActivityService } from './leads.activity.service';
@@ -40,11 +43,14 @@ import {
   duplicatesQuery,
   examCandidateBody,
   idParams,
+  importCommitBody,
+  importSessionParams,
   interviewBody,
   listQuery,
   messagePreviewQuery,
   messageSentBody,
   myTasksQuery,
+  purgeBody,
   stageBody,
   taskCreateBody,
   taskListQuery,
@@ -53,6 +59,9 @@ import {
   updateBody,
   waitlistBody,
 } from './leads.schema';
+import { buildLeadsTemplate } from './leads.import.excel';
+import { leadImportService } from './leads.import.service';
+import { leadPurgeService } from './leads.purge.service';
 import { leadMessagesService } from './leads.messages.service';
 import { leadsService } from './leads.service';
 import { leadTasksService } from './leads.tasks.service';
@@ -93,6 +102,85 @@ leadsRouter.get(
   validate({ query: duplicatesQuery }),
   asyncHandler(async (req, res) => {
     ok(res, await leadsService.duplicates(leadCtxOf(req, res), req.query as never));
+  }),
+);
+
+// ---------- L7: tozalash oldindan ko'rish va Excel import (statik yo'llar /:id dan OLDIN) ----------
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const sendXlsx = (res: Response, filename: string, buf: Buffer) => {
+  res.set({
+    'Content-Type': XLSX_MIME,
+    'Content-Disposition': `attachment; filename="${filename}"`,
+    'Content-Length': String(buf.length),
+    'Cache-Control': 'no-store',
+  });
+  res.send(buf);
+};
+
+leadsRouter.get(
+  '/purge-preview',
+  manage,
+  asyncHandler(async (req, res) => {
+    ok(res, await leadPurgeService.preview(leadCtxOf(req, res)));
+  }),
+);
+
+leadsRouter.get(
+  '/import/template',
+  manage,
+  asyncHandler(async (req, res) => {
+    sendXlsx(res, 'lidlar-shablon.xlsx', await buildLeadsTemplate(leadCtxOf(req, res).settings));
+  }),
+);
+
+leadsRouter.post(
+  '/import/preview',
+  manage,
+  leadImportLimiter,
+  uploadXlsx,
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw AppError.validation('Fayl yuklanmagan', [
+        { path: 'file', message: "'file' maydoni majburiy" },
+      ]);
+    }
+    ok(res, await leadImportService.preview(leadCtxOf(req, res), req.file));
+  }),
+);
+
+leadsRouter.post(
+  '/import/:sessionId/commit',
+  manage,
+  leadImportLimiter,
+  validate({ params: importSessionParams, body: importCommitBody }),
+  asyncHandler(async (req, res) => {
+    ok(
+      res,
+      await leadImportService.commit(
+        leadCtxOf(req, res),
+        String(req.params.sessionId),
+        req.body.skipDuplicates,
+      ),
+    );
+  }),
+);
+
+leadsRouter.get(
+  '/import/:sessionId/errors.xlsx',
+  manage,
+  validate({ params: importSessionParams }),
+  asyncHandler(async (req, res) => {
+    const buf = await leadImportService.errorsFile(leadCtxOf(req, res), String(req.params.sessionId));
+    sendXlsx(res, 'lidlar-import-xatolar.xlsx', buf);
+  }),
+);
+
+leadsRouter.post(
+  '/:id/purge',
+  manage,
+  validate({ params: idParams, body: purgeBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadPurgeService.purgeOne(leadCtxOf(req, res), idOf(req), req.body.confirmName));
   }),
 );
 

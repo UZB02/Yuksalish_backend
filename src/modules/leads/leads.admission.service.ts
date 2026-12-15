@@ -7,7 +7,11 @@ import { clock } from '../../utils/clock';
 import { isId } from '../../utils/helpers';
 import { auditService } from '../audit/audit.service';
 import type { LeadCtx } from './leads.gate';
-import { findLead, leadDetail } from './leads.shared';
+import {
+  assertNotPurged,
+  findLead,
+  leadDetail,
+} from './leads.shared';
 
 const STATUS_LABEL: Record<LeadDocStatus, string> = {
   pending: 'kutilmoqda',
@@ -36,6 +40,7 @@ export const leadAdmissionService = {
   /** Hujjat holati: faqat sozlamadagi `documents` kalitlari */
   async setDocument(lc: LeadCtx, id: string, key: string, status: LeadDocStatus) {
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     const def = lc.settings.documents.find((d) => d.key === key);
     if (!def) {
       throw AppError.validation("Hujjat sozlamalardagi ro'yxatda yo'q", [
@@ -76,6 +81,7 @@ export const leadAdmissionService = {
     input: { scores: { key: string; value: number }[]; comment: string },
   ) {
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     const allowed = new Set(lc.settings.interviewCriteria.map((c) => c.key));
     const seen = new Set<string>();
     input.scores.forEach((s, i) => {
@@ -109,6 +115,7 @@ export const leadAdmissionService = {
   /** Kutish ro'yxatiga qo'shish/yangilash. Shu sinf+yilda qayta bosilsa navbat o'rni (addedAt) saqlanadi */
   async setWaitlist(lc: LeadCtx, id: string, input: { grade: number; academicYearId: string }) {
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     assertOpen(lead.stage);
     if (lead.studentId) throw AppError.conflict("Lid allaqachon o'quvchiga aylantirilgan");
     if (
@@ -152,6 +159,7 @@ export const leadAdmissionService = {
 
   async clearWaitlist(lc: LeadCtx, id: string) {
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     if (lead.waitlist) {
       await Lead.updateOne(
         { _id: lead._id, schoolId: lc.schoolId },

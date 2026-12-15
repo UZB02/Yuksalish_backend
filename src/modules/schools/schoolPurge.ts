@@ -47,6 +47,7 @@ import { OpeningImportSession } from '../../models/OpeningImportSession';
 import { ParentAnnouncement } from '../../models/ParentAnnouncement';
 import { ParentAnnouncementImage } from '../../models/ParentAnnouncementImage';
 import { ParentAnnouncementReceipt } from '../../models/ParentAnnouncementReceipt';
+import { LeadImportSession } from '../../models/LeadImportSession';
 import { ParentImportSession } from '../../models/ParentImportSession';
 import { ParentInvite } from '../../models/ParentInvite';
 import { ParentLink } from '../../models/ParentLink';
@@ -254,6 +255,7 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   // Fayllar va import
   bySchool('photos', "Rasmlar (o'quvchi/o'qituvchi)", Photo),
   bySchool('importSessions', 'Import sessiyalari', ImportSession),
+  bySchool('leadImportSessions', 'Lid import sessiyalari', LeadImportSession),
   bySchool('parentImportSessions', 'Ota-onalar import sessiyalari', ParentImportSession),
   bySchool('openingImportSessions', "Boshlang'ich qoldiq import sessiyalari", OpeningImportSession),
   // Akademik tuzilma

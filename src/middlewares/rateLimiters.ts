@@ -238,6 +238,13 @@ export const examImportLimiter = perUser(
   "Import so'rovlari juda ko'p. Birozdan so'ng urinib ko'ring",
 );
 
+/** Lidlar Excel importi (og'ir): foydalanuvchi bo'yicha daqiqasiga 10 ta (authenticate dan keyin) */
+export const leadImportLimiter = perUser(
+  60_000,
+  10,
+  "Import so'rovlari juda ko'p. Birozdan so'ng urinib ko'ring",
+);
+
 /** "Matnni joylash": jonli ko'rish (debounce ~300 ms) ko'p so'rov yuboradi: minutiga 120 ta */
 export const examPasteLimiter = perUser(
   60_000,

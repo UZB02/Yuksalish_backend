@@ -229,3 +229,8 @@ export const messageSentBody = z.object({
   template: z.string().trim().min(1).max(40),
   channel: z.enum(['copy', 'telegram']),
 });
+
+// ---------- L7: shaxsiy ma'lumotni tozalash va Excel import ----------
+export const purgeBody = z.object({ confirmName: z.string().trim().min(1).max(100) });
+export const importSessionParams = z.object({ sessionId: objectIdSchema });
+export const importCommitBody = z.object({ skipDuplicates: z.boolean().default(true) });

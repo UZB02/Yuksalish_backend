@@ -14,7 +14,13 @@ import { maskPhoneValue } from '../../utils/phone';
 import { auditService } from '../audit/audit.service';
 import type { LeadCtx } from './leads.gate';
 import type { CompleteBody, TaskCreateBody, TaskUpdateBody } from './leads.schema';
-import { assertStaffUser, findLead, recomputeNextAction, userNames } from './leads.shared';
+import {
+  assertNotPurged,
+  assertStaffUser,
+  findLead,
+  recomputeNextAction,
+  userNames,
+} from './leads.shared';
 
 const TASHKENT_OFFSET_MS = 5 * 3_600_000;
 /** Toshkent kuni (YYYY-MM-DD) boshlanishi, UTC Date sifatida */
@@ -76,6 +82,7 @@ export const leadTasksService = {
 
   async create(lc: LeadCtx, leadId: string, input: TaskCreateBody) {
     const lead = await findLead(lc, leadId);
+    assertNotPurged(lead);
     const assigneeId = input.assigneeId ?? (lead.ownerId ? String(lead.ownerId) : lc.ctx.actor.id);
     await assertStaffUser(lc.schoolId, assigneeId, 'assigneeId');
     const t = await LeadTask.create({

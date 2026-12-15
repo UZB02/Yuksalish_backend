@@ -138,7 +138,14 @@ const leadSchema = new Schema<ILead>(
     targetAcademicYearId: oid('AcademicYear'),
     direction: { type: String, trim: true, default: null },
     contactName: { type: String, trim: true, default: '' },
-    phone: { type: String, required: true, trim: true },
+    // L7: tozalangan lidda telefon bo'sh bo'ladi (piiPurgedAt), shuning uchun majburiylik shartli
+    phone: {
+      type: String,
+      trim: true,
+      required: function (this: { piiPurgedAt?: Date | null }) {
+        return !this.piiPurgedAt;
+      },
+    },
     phone2: { type: String, trim: true, default: null },
     relation: { type: String, enum: LEAD_RELATIONS, default: 'other' },
     currentSchool: { type: String, trim: true, default: null },

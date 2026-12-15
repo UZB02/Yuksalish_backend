@@ -12,7 +12,11 @@ import { profileExamResults } from '../exams/results/results.profile';
 import { EXAMS_KEY, type ExamsSettings } from '../settings/exams.settings';
 import { settingsService } from '../settings/settings.service';
 import type { LeadCtx } from './leads.gate';
-import { findLead, leadDetail } from './leads.shared';
+import {
+  assertNotPurged,
+  findLead,
+  leadDetail,
+} from './leads.shared';
 import { bumpMaxStage } from './leads.derived';
 
 /** Avtomatik bosqichga o'tkaziladigan bosqichlar (qolganlariga tegilmaydi) */
@@ -26,7 +30,7 @@ const AUTO_STAGE_FROM = ['new', 'contacted', 'visit'] as const;
  * Lid hujjati (`lead`) joyida yangilanadi.
  */
 export async function syncAssessment(lc: LeadCtx, lead: LeadDoc): Promise<boolean> {
-  if (!lead.examCandidateId || lead.assessment) return false;
+  if (!lead.examCandidateId || lead.assessment || lead.piiPurgedAt) return false;
   try {
     const res = await profileExamResults(lc.schoolId, 'candidate', String(lead.examCandidateId));
     // Insho tekshirilmagan (essayPending) natija hali yakuniy emas
@@ -104,6 +108,7 @@ export const leadExamService = {
   async link(lc: LeadCtx, id: string, input: { candidateId?: string }) {
     const { ctx, schoolId } = lc;
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     await assertExamsEnabled(schoolId);
 
     if (lead.examCandidateId) {

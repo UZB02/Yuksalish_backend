@@ -21,6 +21,7 @@ import { syncAssessment } from './leads.exam.service';
 import type { LeadCtx } from './leads.gate';
 import type { BoardQuery, CreateBody, ListQuery, StageBody, UpdateBody } from './leads.schema';
 import {
+  assertNotPurged,
   assertStaffUser,
   assertYear,
   baseFilter,
@@ -214,6 +215,7 @@ export const leadsService = {
   async update(lc: LeadCtx, id: string, patch: UpdateBody) {
     const { ctx, schoolId } = lc;
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     const before = leadSnapshot(lead);
     const prevOwner = lead.ownerId ? String(lead.ownerId) : null;
 
@@ -305,6 +307,7 @@ export const leadsService = {
   async changeStage(lc: LeadCtx, id: string, input: StageBody) {
     const { ctx, schoolId } = lc;
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     const from = lead.stage;
     const to = input.stage;
 

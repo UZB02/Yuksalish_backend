@@ -9,7 +9,10 @@ import { clock, tashkentDate } from '../../utils/clock';
 import { LEAD_TEMPLATE_VARS, type LeadMessageTemplate } from '../settings/leads.settings';
 import { dateLongUz, hhmmTashkent } from '../telegram/telegram.format';
 import type { LeadCtx } from './leads.gate';
-import { findLead } from './leads.shared';
+import {
+  assertNotPurged,
+  findLead,
+} from './leads.shared';
 
 type Vars = Record<(typeof LEAD_TEMPLATE_VARS)[number], string>;
 
@@ -65,6 +68,7 @@ export const leadMessagesService = {
   /** Shablonni lid ma'lumotlari bilan to'ldiradi; yuborilmaydi (xodim nusxalaydi yoki Telegramda ochadi) */
   async preview(lc: LeadCtx, leadId: string, key: string) {
     const lead = await findLead(lc, leadId);
+    assertNotPurged(lead);
     const tpl = templateOf(lc, key);
     const now = clock.now();
     const [school, when] = await Promise.all([
@@ -93,6 +97,7 @@ export const leadMessagesService = {
   /** "Xabar yuborildi" yozuvi faoliyat jurnaliga (qo'lda yuborilgan xabar; birinchi aloqa hisoblanadi) */
   async sent(lc: LeadCtx, leadId: string, input: { template: string; channel: 'copy' | 'telegram' }) {
     const lead = await findLead(lc, leadId);
+    assertNotPurged(lead);
     const tpl = templateOf(lc, input.template);
     const a = await LeadActivity.create({
       schoolId: lc.schoolId,

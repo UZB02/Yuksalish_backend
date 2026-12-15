@@ -149,6 +149,7 @@ export const leadEventRegService = {
     const ids = [...new Set(input.leadIds)];
     const leads = await Lead.find({ ...baseFilter(lc), _id: { $in: ids } });
     if (leads.length !== ids.length) throw AppError.notFound('Lid topilmadi');
+    if (leads.some((l) => l.piiPurgedAt)) throw AppError.conflict("Ma'lumot tozalangan");
     const closed = leads.filter((l) => l.stage === 'lost' || l.stage === 'won');
     if (closed.length) {
       throw AppError.validation(

@@ -25,7 +25,11 @@ import type {
   ConvertParentBody,
   ConvertStudentBody,
 } from './leads.schema';
-import { findLead, leadDetail } from './leads.shared';
+import {
+  assertNotPurged,
+  findLead,
+  leadDetail,
+} from './leads.shared';
 import { bumpMaxStage } from './leads.derived';
 
 /** Band qilish (lock) muddati: server qulasa lid shu vaqtdan keyin yana ochiladi */
@@ -63,6 +67,7 @@ async function stateOf(lc: LeadCtx, lead: LeadDoc) {
 
 async function result(lc: LeadCtx, id: string, created: boolean, extra: Record<string, unknown> = {}) {
   const lead = await findLead(lc, id);
+  assertNotPurged(lead);
   return { created, ...extra, state: await stateOf(lc, lead), lead: await leadDetail(lc, lead) };
 }
 
@@ -124,6 +129,7 @@ export const leadConvertService = {
   async preview(lc: LeadCtx, id: string) {
     const { schoolId } = lc;
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     await syncAssessment(lc, lead);
 
     const classFilter: Record<string, unknown> = { schoolId, isArchived: false };
@@ -242,6 +248,7 @@ export const leadConvertService = {
   async student(lc: LeadCtx, id: string, input: ConvertStudentBody) {
     const { ctx, schoolId } = lc;
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     if (lead.studentId) return result(lc, id, false);
     assertConvertible(lead);
 
@@ -344,6 +351,7 @@ export const leadConvertService = {
   async parent(lc: LeadCtx, id: string, input: ConvertParentBody) {
     const { ctx, schoolId } = lc;
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     if (lead.parentLinkId) return result(lc, id, false);
     assertConvertible(lead);
     requireStudent(lead);
@@ -422,6 +430,7 @@ export const leadConvertService = {
   async contract(lc: LeadCtx, id: string, input: ConvertContractBody) {
     const { ctx, schoolId } = lc;
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     if (lead.contractId) return result(lc, id, false);
     assertConvertible(lead);
     requireStudent(lead);
@@ -492,6 +501,7 @@ export const leadConvertService = {
   async finish(lc: LeadCtx, id: string) {
     const { ctx, schoolId } = lc;
     const lead = await findLead(lc, id);
+    assertNotPurged(lead);
     if (lead.stage === 'won' && lead.convertedAt) return result(lc, id, false);
     assertConvertible(lead);
     requireStudent(lead);
