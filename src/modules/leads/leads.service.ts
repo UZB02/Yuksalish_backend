@@ -15,20 +15,22 @@ import { escapeRegex } from '../../utils/helpers';
 import { maskPhoneValue } from '../../utils/phone';
 import { nameKeyOf } from '../../utils/text';
 import { auditService } from '../audit/audit.service';
+import { syncAssessment } from './leads.exam.service';
 import type { LeadCtx } from './leads.gate';
 import type { BoardQuery, CreateBody, ListQuery, StageBody, UpdateBody } from './leads.schema';
 import {
   assertStaffUser,
   assertYear,
   baseFilter,
+  documentsSummary,
   existingFamilyCount,
   findLead,
+  leadDetail,
   leadSnapshot,
   openLeadsByPhone,
   recomputeNextAction,
   requirePhone,
   similarNames,
-  toLeadDetailDto,
   toLeadListDto,
   userNames,
 } from './leads.shared';
@@ -106,19 +108,19 @@ export const leadsService = {
     ]);
     const names = await userNames(docs.map((d) => d.ownerId));
     return {
-      items: docs.map((d) => toLeadListDto(d, names)),
+      items: docs.map((d) => ({
+        ...toLeadListDto(d, names),
+        documents: documentsSummary(d, lc.settings),
+      })),
       meta: buildMeta(q.page, q.limit, total),
     };
   },
 
   async get(lc: LeadCtx, id: string) {
     const lead = await findLead(lc, id);
-    const [names, family, openTasks] = await Promise.all([
-      userNames([lead.ownerId, lead.createdBy]),
-      existingFamilyCount(lc.schoolId, lead.phone),
-      LeadTask.countDocuments({ schoolId: lc.schoolId, leadId: lead._id, status: 'open' }),
-    ]);
-    return toLeadDetailDto(lead, names, { existingFamily: family > 0, openTasks });
+    // Nomzodning yakunlangan imtihon natijasi birinchi marta aniqlansa lidga nusxalanadi (L2)
+    await syncAssessment(lc, lead);
+    return leadDetail(lc, lead);
   },
 
   /** Takror tekshiruvi: shu telefonli ochiq lidlar + o'xshash ism belgisi + mavjud oila belgisi */
@@ -266,12 +268,7 @@ export const leadsService = {
       ip: ctx.ip,
     });
     // Mas'ul o'zgargach ownerScope='own' foydalanuvchi uchun lid ko'rinmay qolishi mumkin: ro'yxatni emas, DTO ni qaytaramiz
-    const names = await userNames([lead.ownerId, lead.createdBy]);
-    const [family, openTasks] = await Promise.all([
-      existingFamilyCount(schoolId, lead.phone),
-      LeadTask.countDocuments({ schoolId, leadId: lead._id, status: 'open' }),
-    ]);
-    return toLeadDetailDto(lead, names, { existingFamily: family > 0, openTasks });
+    return leadDetail(lc, lead);
   },
 
   async remove(lc: LeadCtx, id: string) {
@@ -476,16 +473,10 @@ export const leadsService = {
         count: countOf.get(stage) ?? 0,
         hasMore: (countOf.get(stage) ?? 0) > cards.length,
         cards: cards.map((c) => {
-          const notNeeded = new Set(
-            (c.documents ?? []).filter((d) => d.status === 'not_needed').map((d) => d.key),
-          );
           return {
             ...toLeadListDto(c, names),
             tasks: taskOf.get(String(c._id)) ?? { open: 0, total: 0 },
-            documents: {
-              received: (c.documents ?? []).filter((d) => d.status === 'received').length,
-              total: lc.settings.documents.filter((d) => !notNeeded.has(d.key)).length,
-            },
+            documents: documentsSummary(c, lc.settings),
           };
         }),
       })),

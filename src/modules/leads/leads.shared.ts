@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { AppError } from '../../core/errors';
 import { Lead, LEAD_OPEN_STAGES, type ILead, type LeadDoc } from '../../models/Lead';
 import { LeadTask } from '../../models/LeadTask';
+import type { LeadsSettings } from '../settings/leads.settings';
 import { Student } from '../../models/Student';
 import { User } from '../../models/User';
 import { AcademicYear } from '../../models/AcademicYear';
@@ -202,6 +203,7 @@ export function toLeadListDto(l: LeadLike, names: Map<string, string>) {
     nextActionNote: l.nextActionNote ?? '',
     duplicateOf: idStr(l.duplicateOf),
     convertedAt: l.convertedAt ?? null,
+    waitlisted: !!l.waitlist,
     piiPurgedAt: l.piiPurgedAt ?? null,
     createdAt: l.createdAt,
   };
@@ -211,7 +213,7 @@ export function toLeadListDto(l: LeadLike, names: Map<string, string>) {
 export function toLeadDetailDto(
   l: LeadLike,
   names: Map<string, string>,
-  extra: { existingFamily: boolean; openTasks: number },
+  extra: { existingFamily: boolean; openTasks: number; waitlistPosition?: number | null },
 ) {
   return {
     ...toLeadListDto(l, names),
@@ -223,6 +225,7 @@ export function toLeadDetailDto(
     assessment: l.assessment ?? null,
     studentId: idStr(l.studentId),
     parentId: idStr(l.parentId),
+    parentLinkId: idStr(l.parentLinkId),
     contractId: idStr(l.contractId),
     documents: (l.documents ?? []).map((d) => ({
       key: d.key,
@@ -231,7 +234,9 @@ export function toLeadDetailDto(
       at: d.at ?? null,
     })),
     interview: l.interview ?? null,
-    waitlist: l.waitlist ?? null,
+    waitlist: l.waitlist
+      ? { ...l.waitlist, position: extra.waitlistPosition ?? null }
+      : null,
     consentAt: l.consentAt ?? null,
     createdBy: idStr(l.createdBy),
     updatedAt: l.updatedAt,
@@ -253,3 +258,47 @@ export const leadSnapshot = (l: LeadLike) => ({
   duplicateOf: idStr(l.duplicateOf),
   isDeleted: l.isDeleted,
 });
+
+/** Kartalar uchun hujjatlar xulosasi: olingan / jami (kerak emas deb belgilanganlar jamidan chiqariladi) */
+export function documentsSummary(
+  l: { documents?: ILead['documents'] },
+  settings: LeadsSettings,
+): { received: number; total: number } {
+  const docs = l.documents ?? [];
+  const notNeeded = new Set(docs.filter((d) => d.status === 'not_needed').map((d) => d.key));
+  const keys = new Set(settings.documents.map((d) => d.key));
+  return {
+    received: docs.filter((d) => d.status === 'received' && keys.has(d.key)).length,
+    total: settings.documents.filter((d) => !notNeeded.has(d.key)).length,
+  };
+}
+
+/** Navbat o'rni (1 dan): shu sinf+yil, ochiq lidlar, addedAt bo'yicha (teng bo'lsa _id) */
+export async function waitlistPosition(schoolId: string, l: LeadDoc): Promise<number | null> {
+  const w = l.waitlist;
+  if (!w || !LEAD_OPEN_STAGES.includes(l.stage as (typeof LEAD_OPEN_STAGES)[number])) return null;
+  const ahead = await Lead.countDocuments({
+    schoolId,
+    isDeleted: false,
+    stage: { $in: LEAD_OPEN_STAGES },
+    'waitlist.grade': w.grade,
+    'waitlist.academicYearId': w.academicYearId ?? null,
+    $or: [{ 'waitlist.addedAt': { $lt: w.addedAt } }, { 'waitlist.addedAt': w.addedAt, _id: { $lt: l._id } }],
+  });
+  return ahead + 1;
+}
+
+/** Bitta lid tafsiloti (GET, PATCH va qadam javoblari uchun yagona shakl) */
+export async function leadDetail(lc: LeadCtx, lead: LeadDoc) {
+  const [names, family, openTasks, position] = await Promise.all([
+    userNames([lead.ownerId, lead.createdBy]),
+    existingFamilyCount(lc.schoolId, lead.phone),
+    LeadTask.countDocuments({ schoolId: lc.schoolId, leadId: lead._id, status: 'open' }),
+    waitlistPosition(lc.schoolId, lead),
+  ]);
+  return toLeadDetailDto(lead, names, {
+    existingFamily: family > 0,
+    openTasks,
+    waitlistPosition: position,
+  });
+}

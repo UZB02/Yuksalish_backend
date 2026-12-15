@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { GENDERS } from '../../models/Student';
-import { LEAD_RELATIONS, LEAD_SOURCES, LEAD_STAGES } from '../../models/Lead';
+import { LEAD_DOC_STATUSES, LEAD_RELATIONS, LEAD_SOURCES, LEAD_STAGES } from '../../models/Lead';
+import { PARENT_RELATIONS } from '../../models/ParentLink';
 import { LEAD_CALL_OUTCOMES } from '../../models/LeadActivity';
 import { LEAD_TASK_STATUSES, LEAD_TASK_TYPES } from '../../models/LeadTask';
 import { boolQuery, paginationQuery } from '../../core/pagination';
-import { dateOnlySchema, objectIdSchema, optionalText } from '../../core/validators';
+import { dateOnlySchema, dateStrSchema, objectIdSchema, optionalText } from '../../core/validators';
 
 export const idParams = z.object({ id: objectIdSchema });
 export const taskParams = z.object({ id: objectIdSchema, taskId: objectIdSchema });
@@ -163,3 +164,61 @@ export type ActivityBody = z.infer<typeof activityBody>;
 export type TaskCreateBody = z.infer<typeof taskCreateBody>;
 export type TaskUpdateBody = z.infer<typeof taskUpdateBody>;
 export type CompleteBody = z.infer<typeof completeBody>;
+
+// ---------- L2: qabul qilish ustasi, hujjatlar, suhbat, kutish ro'yxati ----------
+export const documentParams = z.object({
+  id: objectIdSchema,
+  key: z.string().trim().min(1).max(40),
+});
+export const documentBody = z.object({ status: z.enum(LEAD_DOC_STATUSES) });
+
+export const interviewBody = z.object({
+  scores: z
+    .array(z.object({ key: z.string().trim().min(1).max(40), value: z.number().int().min(1).max(5) }))
+    .min(1, 'Kamida bitta mezon baholanishi kerak')
+    .max(30),
+  comment: z.string().trim().max(1000).default(''),
+});
+
+export const waitlistBody = z.object({ grade, academicYearId: objectIdSchema });
+
+export const examCandidateBody = z.object({ candidateId: objectIdSchema.optional() });
+
+export const convertStudentBody = z
+  .object({
+    classId: objectIdSchema.optional(),
+    fullName: z.string().trim().min(2).max(100).optional(),
+    birthDate: dateOnlySchema.nullish(),
+    gender: z.enum(GENDERS).nullish(),
+    studentCode: z.string().trim().min(1).max(50).nullish(),
+    /** Takror topilganda: yangi o'quvchi yaratmasdan shu maktab o'quvchisiga bog'lash */
+    linkExistingStudentId: objectIdSchema.optional(),
+    allowOverCapacity: z.boolean().default(false),
+  })
+  .superRefine((v, ctx) => {
+    if (v.linkExistingStudentId) return;
+    if (!v.classId) {
+      ctx.addIssue({ code: 'custom', path: ['classId'], message: 'Sinf majburiy' });
+    }
+    if (!v.fullName) {
+      ctx.addIssue({ code: 'custom', path: ['fullName'], message: 'F.I.Sh. majburiy' });
+    }
+  });
+
+export const convertParentBody = z.object({
+  relation: z.enum(PARENT_RELATIONS),
+  isPayer: z.boolean().default(false),
+  fullName: z.string().trim().min(2).max(100).optional(),
+});
+
+export const convertContractBody = z.object({
+  feePlanId: objectIdSchema.nullish(),
+  monthlyAmount: z.number().int().positive().max(1_000_000_000).optional(),
+  startDate: dateStrSchema,
+  endDate: dateStrSchema.nullish(),
+  payerLinkId: objectIdSchema.nullish(),
+});
+
+export type ConvertStudentBody = z.infer<typeof convertStudentBody>;
+export type ConvertParentBody = z.infer<typeof convertParentBody>;
+export type ConvertContractBody = z.infer<typeof convertContractBody>;

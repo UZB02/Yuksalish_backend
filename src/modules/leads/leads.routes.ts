@@ -7,15 +7,25 @@ import { tenant } from '../../middlewares/tenant';
 import { validate } from '../../middlewares/validate';
 import type { LeadTaskStatus } from '../../models/LeadTask';
 import { leadActivityService } from './leads.activity.service';
+import { leadAdmissionService } from './leads.admission.service';
+import { leadConvertService } from './leads.convert.service';
+import { leadExamService } from './leads.exam.service';
 import { leadCtxOf, requireLeadsEnabled } from './leads.gate';
 import {
   activitiesQuery,
   activityBody,
   boardQuery,
   completeBody,
+  convertContractBody,
+  convertParentBody,
+  convertStudentBody,
   createBody,
+  documentBody,
+  documentParams,
   duplicatesQuery,
+  examCandidateBody,
   idParams,
+  interviewBody,
   listQuery,
   myTasksQuery,
   stageBody,
@@ -24,6 +34,7 @@ import {
   taskParams,
   taskUpdateBody,
   updateBody,
+  waitlistBody,
 } from './leads.schema';
 import { leadsService } from './leads.service';
 import { leadTasksService } from './leads.tasks.service';
@@ -41,6 +52,7 @@ leadTasksRouter.use(authenticate, tenant, requireLeadsEnabled);
 
 const view = requirePermission('leads.view');
 const manage = requirePermission('leads.manage');
+const convert = requirePermission('leads.convert');
 const idOf = (req: { params: Record<string, unknown> }) => String(req.params.id);
 
 // ---------- Lidlar (statik yo'llar /:id dan OLDIN) ----------
@@ -207,5 +219,107 @@ leadTasksRouter.post(
   validate({ params: idParams, body: completeBody }),
   asyncHandler(async (req, res) => {
     ok(res, await leadTasksService.complete(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+// ---------- L2: imtihon nomzodi, hujjatlar, suhbat, kutish ro'yxati ----------
+leadsRouter.post(
+  '/:id/exam-candidate',
+  manage,
+  validate({ params: idParams, body: examCandidateBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadExamService.link(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+leadsRouter.patch(
+  '/:id/documents/:key',
+  manage,
+  validate({ params: documentParams, body: documentBody }),
+  asyncHandler(async (req, res) => {
+    ok(
+      res,
+      await leadAdmissionService.setDocument(
+        leadCtxOf(req, res),
+        idOf(req),
+        String(req.params.key),
+        req.body.status,
+      ),
+    );
+  }),
+);
+
+leadsRouter.put(
+  '/:id/interview',
+  manage,
+  validate({ params: idParams, body: interviewBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadAdmissionService.setInterview(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+leadsRouter.put(
+  '/:id/waitlist',
+  manage,
+  validate({ params: idParams, body: waitlistBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadAdmissionService.setWaitlist(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+leadsRouter.delete(
+  '/:id/waitlist',
+  manage,
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadAdmissionService.clearWaitlist(leadCtxOf(req, res), idOf(req)));
+  }),
+);
+
+// ---------- L2: qabul qilish ustasi (leads.convert) ----------
+leadsRouter.get(
+  '/:id/convert/preview',
+  convert,
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadConvertService.preview(leadCtxOf(req, res), idOf(req)));
+  }),
+);
+
+leadsRouter.post(
+  '/:id/convert/student',
+  convert,
+  validate({ params: idParams, body: convertStudentBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadConvertService.student(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+leadsRouter.post(
+  '/:id/convert/parent',
+  convert,
+  validate({ params: idParams, body: convertParentBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadConvertService.parent(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+// Shartnoma: qo'shimcha finance.manage (moliya yoqilganligi servisda tekshiriladi)
+leadsRouter.post(
+  '/:id/convert/contract',
+  convert,
+  requirePermission('finance.manage'),
+  validate({ params: idParams, body: convertContractBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadConvertService.contract(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+leadsRouter.post(
+  '/:id/convert/finish',
+  convert,
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadConvertService.finish(leadCtxOf(req, res), idOf(req)));
   }),
 );

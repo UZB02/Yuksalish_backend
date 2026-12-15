@@ -104,6 +104,8 @@ export const parentsAdminService = {
     schoolId: string,
     studentId: string,
     input: { phone: string; fullName: string; relation: ParentRelation },
+    /** Bog'lanish manbasi (standart 'admin'; qabul ustasi 'lead' beradi) */
+    source: ParentLinkSource = 'admin',
   ) {
     const student = await studentOf(schoolId, studentId);
     // Mavjud Parent ismi o'zgarmaydi (4.4: birinchisi qoladi, ota-ona o'zi tahrirlaydi)
@@ -130,7 +132,7 @@ export const parentsAdminService = {
         schoolId,
         relation: input.relation,
         status: 'active',
-        source: 'admin',
+        source,
         createdBy: ctx.actor.id,
         confirmedBy: ctx.actor.id,
         confirmedAt: now,

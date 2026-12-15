@@ -79,8 +79,12 @@ export interface ILead {
   assessment: { score: number; maxScore: number; passed: boolean | null; at: Date } | null;
   studentId: Types.ObjectId | null;
   parentId: Types.ObjectId | null;
+  /** ParentLink (qabul ustasi ota-ona qadami) */
+  parentLinkId: Types.ObjectId | null;
   contractId: Types.ObjectId | null;
   convertedAt: Date | null;
+  /** O'quvchi qadami davomida lid band qilingan vaqt (parallel konversiyadan himoya); null = band emas */
+  convertLock: Date | null;
   documents: ILeadDocument[];
   interview: {
     scores: { key: string; value: number }[];
@@ -159,8 +163,10 @@ const leadSchema = new Schema<ILead>(
     },
     studentId: oid('Student'),
     parentId: oid('Parent'),
+    parentLinkId: oid('ParentLink'),
     contractId: oid('Contract'),
     convertedAt: { type: Date, default: null },
+    convertLock: { type: Date, default: null },
     documents: {
       type: [
         new Schema<ILeadDocument>(
