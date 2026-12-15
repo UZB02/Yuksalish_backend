@@ -29,6 +29,8 @@ export interface IUser {
   lockUntil: Date | null;
   passwordChangedAt: Date | null;
   telegram: IUserTelegram;
+  /** Lidlar eslatmalari Telegramda (yo'q = yoqilgan). Xodim o'zi o'chira oladi */
+  leadNotify?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -50,6 +52,7 @@ const userSchema = new Schema<IUser>(
     failedLoginCount: { type: Number, default: 0 },
     lockUntil: { type: Date, default: null },
     passwordChangedAt: { type: Date, default: null },
+    leadNotify: { type: Boolean, default: true },
     telegram: {
       // chatId tasodifan API ga chiqib ketmasligi uchun select:false; servislar '+telegram.chatId' bilan oladi
       chatId: { type: Number, default: null, select: false },

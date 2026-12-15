@@ -58,6 +58,7 @@ describe('Telegram sozlamalari', () => {
         examResults: true,
         examReminders: true,
         teacherActivity: true,
+        leads: false,
       },
       dailyReportAbsentNames: true,
     });
@@ -84,6 +85,7 @@ describe('Telegram sozlamalari', () => {
       examResults: true,
       examReminders: true,
       teacherActivity: true,
+      leads: false,
     });
     const s = await getTelegramSettings(school.id);
     expect(s.workdays).toEqual([1, 3, 5]);

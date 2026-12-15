@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { env } from '../config/env';
 import { logger } from '../core/logger';
+import { runLeadReminders } from '../modules/leads/leads.notify';
 import { runMorningDigests } from '../modules/telegram/telegram.digest';
 import { runDailyReports, runWeeklyReports } from '../modules/telegram/telegram.report';
 import { runRatingResults } from '../modules/ratings/rating.results';
@@ -117,6 +118,8 @@ export function startJobs(): void {
     '* * * * *',
     () => {
       runMorningDigests().catch((err) => logger.error({ err }, 'Ertalabki jadval xatosi'));
+      // Lidlar (qabul CRM) eslatmalari xodimlarga: xulosa, vaqtli vazifa, SLA, kutish ro'yxati; takror — dedupeKey
+      runLeadReminders().catch((err) => logger.error({ err }, 'Lidlar eslatmalari xatosi'));
       // Imtihon: muddati o'tgan urinishlarni avtomatik topshirish (bitta yengil updateMany)
       runExamSweeper().catch((err) => logger.error({ err }, 'Imtihon sweeper xatosi'));
       runExamReminders().catch((err) => logger.error({ err }, 'Imtihon eslatmasi xatosi'));

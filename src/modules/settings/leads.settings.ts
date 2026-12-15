@@ -18,6 +18,15 @@ export interface LeadInterviewCriterion {
   title: string;
 }
 
+export interface LeadMessageTemplate {
+  key: string;
+  title: string;
+  /** O'zgaruvchilar: {bola} {ota_ona} {sana} {vaqt} {manzil} {maktab} */
+  text: string;
+}
+
+export const LEAD_TEMPLATE_VARS = ['bola', 'ota_ona', 'sana', 'vaqt', 'manzil', 'maktab'] as const;
+
 export interface LeadsSettings {
   /** Lidlar (qabul CRM) moduli maktab uchun yoqilganmi (standart: o'chiq). Faqat superadmin o'zgartiradi */
   enabled: boolean;
@@ -35,6 +44,20 @@ export interface LeadsSettings {
   documents: LeadDocumentDef[];
   /** Suhbat baholash mezonlari (L2), shkala 1-5 */
   interviewCriteria: LeadInterviewCriterion[];
+  /** L4: xodimlar Telegram eslatmalari (maktab uchun Telegram `notify.leads` ham yoqilgan bo'lishi kerak) */
+  /** Ertalabki xulosa vaqti, "HH:MM" (Asia/Tashkent) */
+  digestTime: string;
+  /** Tinch soatlar: shu oraliqda eslatma `quietTo` ga qoldiriladi */
+  quietFrom: string;
+  quietTo: string;
+  /** Uchrashuv/sinov/test vazifasidan 30 daqiqa oldin eslatma */
+  notifyTaskSoon: boolean;
+  /** Birinchi aloqa muddati buzilsa ogohlantirish */
+  slaAlert: boolean;
+  /** Sinfda joy bo'lsa va navbatda lid bo'lsa mas'ullarga xabar */
+  waitlistAlert: boolean;
+  /** Ota-onaga yuboriladigan xabar shablonlari (qo'lda yuboriladi) */
+  messageTemplates: LeadMessageTemplate[];
 }
 
 export const LEADS_DEFAULTS: LeadsSettings = {
@@ -67,7 +90,39 @@ export const LEADS_DEFAULTS: LeadsSettings = {
     { key: 'writing', title: 'Yozish' },
     { key: 'conduct', title: 'Xulq' },
   ],
+  digestTime: '08:30',
+  quietFrom: '21:00',
+  quietTo: '08:00',
+  notifyTaskSoon: true,
+  slaAlert: true,
+  waitlistAlert: true,
+  messageTemplates: [
+    {
+      key: 'test_day',
+      title: 'Test kuni',
+      text: "Assalomu alaykum, {ota_ona}! {maktab} qabul bo'limidan yozmoqdamiz. {bola} uchun kirish testi {sana} kuni soat {vaqt} da, manzil: {manzil}. Iltimos, tasdiqlab qo'ying.",
+    },
+    {
+      key: 'trial_lesson',
+      title: 'Sinov darsi',
+      text: "Assalomu alaykum, {ota_ona}! {bola}ni {maktab}da sinov darsiga taklif qilamiz: {sana} kuni soat {vaqt} da, manzil: {manzil}. Kelishingizni kutamiz.",
+    },
+    {
+      key: 'contract_day',
+      title: 'Shartnoma kuni',
+      text: "Assalomu alaykum, {ota_ona}! {bola} uchun shartnoma imzolash {sana} kuni soat {vaqt} da, {maktab}, manzil: {manzil}. Iltimos, shu vaqtga tashrif buyuring.",
+    },
+    {
+      key: 'documents_reminder',
+      title: 'Hujjatlar eslatmasi',
+      text: "Assalomu alaykum, {ota_ona}! {bola}ning {maktab}ga qabuli uchun hujjatlarni topshirishingizni eslatib o'tamiz. Savollar bo'lsa, javob berishga tayyormiz.",
+    },
+  ],
 };
+
+const hhmm = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Vaqt HH:MM ko‘rinishida bo‘lishi kerak');
 
 const keyStr = z
   .string()
@@ -102,6 +157,22 @@ export const leadsValuesSchema = z.object({
     .array(z.object({ key: keyStr, title: z.string().trim().min(1).max(60) }))
     .max(20)
     .optional(),
+  digestTime: hhmm.optional(),
+  quietFrom: hhmm.optional(),
+  quietTo: hhmm.optional(),
+  notifyTaskSoon: z.boolean().optional(),
+  slaAlert: z.boolean().optional(),
+  waitlistAlert: z.boolean().optional(),
+  messageTemplates: z
+    .array(
+      z.object({
+        key: keyStr,
+        title: z.string().trim().min(1).max(60),
+        text: z.string().trim().min(1, "Matn bo'sh bo'lmasin").max(1000),
+      }),
+    )
+    .max(20)
+    .optional(),
 });
 
 /** Takroriy kalit yoki sabab bo'lmasin */
@@ -120,6 +191,11 @@ export function validateLeads(m: LeadsSettings): void {
   if (dup(m.interviewCriteria.map((d) => d.key))) {
     throw AppError.validation('Mezon kalitlari takrorlanmasligi kerak', [
       { path: 'interviewCriteria', message: 'Takroriy kalit' },
+    ]);
+  }
+  if (dup(m.messageTemplates.map((d) => d.key))) {
+    throw AppError.validation('Shablon kalitlari takrorlanmasligi kerak', [
+      { path: 'messageTemplates', message: 'Takroriy kalit' },
     ]);
   }
 }

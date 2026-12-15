@@ -22,7 +22,7 @@ type UserLike = Pick<
   | 'lastLoginAt'
   | 'createdAt'
   | 'phone'
-> & { id: string; photoId?: IUser['photoId']; isOwner?: boolean };
+> & { id: string; photoId?: IUser['photoId']; isOwner?: boolean; leadNotify?: boolean };
 
 export function toUserDto(u: UserLike) {
   return {
@@ -38,6 +38,8 @@ export function toUserDto(u: UserLike) {
     isActive: u.isActive,
     /** Asosiy superadmin belgisi (boshqa rollar uchun doim false) */
     isOwner: u.role === 'superadmin' && !!u.isOwner,
+    /** Lidlar eslatmalari Telegramda (eski hujjatlarda yo'q = yoqilgan) */
+    leadNotify: u.leadNotify !== false,
     lastLoginAt: u.lastLoginAt,
     createdAt: u.createdAt,
   };

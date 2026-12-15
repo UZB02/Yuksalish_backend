@@ -19,6 +19,8 @@ export const updateMeBody = z
     // Bo'sh satr = telefonni o'chirish
     phone: z.union([phoneSchema, z.literal('').transform(() => null), z.null()]).optional(),
     currentPassword: z.string().min(1).max(128).optional(),
+    // Lidlar eslatmalari Telegramda (xodimning o'z kaliti)
+    leadNotify: z.boolean().optional(),
   })
   .strict();
 

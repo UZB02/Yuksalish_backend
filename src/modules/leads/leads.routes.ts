@@ -42,6 +42,8 @@ import {
   idParams,
   interviewBody,
   listQuery,
+  messagePreviewQuery,
+  messageSentBody,
   myTasksQuery,
   stageBody,
   taskCreateBody,
@@ -51,6 +53,7 @@ import {
   updateBody,
   waitlistBody,
 } from './leads.schema';
+import { leadMessagesService } from './leads.messages.service';
 import { leadsService } from './leads.service';
 import { leadTasksService } from './leads.tasks.service';
 
@@ -292,6 +295,26 @@ leadsRouter.delete(
   validate({ params: idParams }),
   asyncHandler(async (req, res) => {
     ok(res, await leadAdmissionService.clearWaitlist(leadCtxOf(req, res), idOf(req)));
+  }),
+);
+
+// ---------- L4: xabar shablonlari (avtomatik yuborish yo'q; xodim nusxalaydi yoki Telegramda ochadi) ----------
+leadsRouter.get(
+  '/:id/message-preview',
+  manage,
+  validate({ params: idParams, query: messagePreviewQuery }),
+  asyncHandler(async (req, res) => {
+    const q = req.query as unknown as { template: string };
+    ok(res, await leadMessagesService.preview(leadCtxOf(req, res), idOf(req), q.template));
+  }),
+);
+
+leadsRouter.post(
+  '/:id/message-sent',
+  manage,
+  validate({ params: idParams, body: messageSentBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadMessagesService.sent(leadCtxOf(req, res), idOf(req), req.body));
   }),
 );
 

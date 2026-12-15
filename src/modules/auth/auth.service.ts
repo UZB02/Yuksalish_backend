@@ -147,13 +147,19 @@ export const authService = {
       fullName?: string;
       username?: string;
       phone?: string | null;
+      leadNotify?: boolean;
       currentPassword?: string;
     },
   ) {
     const user = await User.findById(ctx.actor.id).select('+passwordHash');
     if (!user) throw AppError.unauthorized();
 
-    const snap = () => ({ fullName: user.fullName, username: user.username, phone: user.phone });
+    const snap = () => ({
+      fullName: user.fullName,
+      username: user.username,
+      phone: user.phone,
+      leadNotify: user.leadNotify !== false,
+    });
     const before = snap();
     const usernameChanged = input.username !== undefined && input.username !== user.username;
 
@@ -167,6 +173,7 @@ export const authService = {
     }
     if (input.fullName !== undefined) user.fullName = input.fullName;
     if (input.phone !== undefined) user.phone = input.phone;
+    if (input.leadNotify !== undefined) user.leadNotify = input.leadNotify;
 
     if (!user.isModified()) return toUserDto(user);
     try {

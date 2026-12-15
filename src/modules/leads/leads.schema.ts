@@ -222,3 +222,10 @@ export const convertContractBody = z.object({
 export type ConvertStudentBody = z.infer<typeof convertStudentBody>;
 export type ConvertParentBody = z.infer<typeof convertParentBody>;
 export type ConvertContractBody = z.infer<typeof convertContractBody>;
+
+// ---------- L4: xabar shablonlari ----------
+export const messagePreviewQuery = z.object({ template: z.string().trim().min(1).max(40) });
+export const messageSentBody = z.object({
+  template: z.string().trim().min(1).max(40),
+  channel: z.enum(['copy', 'telegram']),
+});
