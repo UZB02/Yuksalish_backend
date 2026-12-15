@@ -10,6 +10,21 @@ import { leadActivityService } from './leads.activity.service';
 import { leadAdmissionService } from './leads.admission.service';
 import { leadConvertService } from './leads.convert.service';
 import { leadExamService } from './leads.exam.service';
+import { leadEventRegService } from './leads.events.reg.service';
+import {
+  eventCreateBody,
+  eventListQuery,
+  eventParams,
+  eventPatchBody,
+  examSessionBody,
+  pushToExamBody,
+  registerBody,
+  registrationParams,
+  registrationPatchBody,
+  registrationsListQuery,
+  walkInBody,
+} from './leads.events.schema';
+import { leadEventsService } from './leads.events.service';
 import { leadCtxOf, requireLeadsEnabled } from './leads.gate';
 import {
   activitiesQuery,
@@ -49,6 +64,10 @@ leadsRouter.use(authenticate, tenant, requireLeadsEnabled);
 
 export const leadTasksRouter = Router();
 leadTasksRouter.use(authenticate, tenant, requireLeadsEnabled);
+
+/** Qabul tadbirlari (L3): /api/v1/admission-events/* — xuddi shu darvoza va ruxsatlar */
+export const admissionEventsRouter = Router();
+admissionEventsRouter.use(authenticate, tenant, requireLeadsEnabled);
 
 const view = requirePermission('leads.view');
 const manage = requirePermission('leads.manage');
@@ -321,5 +340,135 @@ leadsRouter.post(
   validate({ params: idParams }),
   asyncHandler(async (req, res) => {
     ok(res, await leadConvertService.finish(leadCtxOf(req, res), idOf(req)));
+  }),
+);
+
+// ---------- L3: qabul tadbirlari (/admission-events) ----------
+admissionEventsRouter.get(
+  '/',
+  view,
+  validate({ query: eventListQuery }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadEventsService.list(leadCtxOf(req, res), req.query as never));
+  }),
+);
+
+admissionEventsRouter.post(
+  '/',
+  manage,
+  validate({ body: eventCreateBody }),
+  asyncHandler(async (req, res) => {
+    created(res, await leadEventsService.create(leadCtxOf(req, res), req.body));
+  }),
+);
+
+admissionEventsRouter.get(
+  '/:id',
+  view,
+  validate({ params: eventParams }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadEventsService.get(leadCtxOf(req, res), idOf(req)));
+  }),
+);
+
+admissionEventsRouter.patch(
+  '/:id',
+  manage,
+  validate({ params: eventParams, body: eventPatchBody }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadEventsService.update(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+admissionEventsRouter.post(
+  '/:id/cancel',
+  manage,
+  validate({ params: eventParams }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadEventsService.cancel(leadCtxOf(req, res), idOf(req)));
+  }),
+);
+
+admissionEventsRouter.post(
+  '/:id/done',
+  manage,
+  validate({ params: eventParams }),
+  asyncHandler(async (req, res) => {
+    ok(res, await leadEventsService.done(leadCtxOf(req, res), idOf(req)));
+  }),
+);
+
+admissionEventsRouter.get(
+  '/:id/registrations',
+  view,
+  validate({ params: eventParams, query: registrationsListQuery }),
+  asyncHandler(async (req, res) => {
+    const q = req.query as { status?: 'registered' | 'attended' | 'no_show' | 'cancelled' };
+    ok(res, await leadEventRegService.list(leadCtxOf(req, res), idOf(req), q.status));
+  }),
+);
+
+admissionEventsRouter.post(
+  '/:id/registrations',
+  manage,
+  validate({ params: eventParams, body: registerBody }),
+  asyncHandler(async (req, res) => {
+    created(res, await leadEventRegService.register(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+admissionEventsRouter.post(
+  '/:id/walk-in',
+  manage,
+  validate({ params: eventParams, body: walkInBody }),
+  asyncHandler(async (req, res) => {
+    created(res, await leadEventRegService.walkIn(leadCtxOf(req, res), idOf(req), req.body));
+  }),
+);
+
+admissionEventsRouter.patch(
+  '/:id/registrations/:regId',
+  manage,
+  validate({ params: registrationParams, body: registrationPatchBody }),
+  asyncHandler(async (req, res) => {
+    ok(
+      res,
+      await leadEventRegService.patch(
+        leadCtxOf(req, res),
+        idOf(req),
+        String(req.params.regId),
+        req.body,
+      ),
+    );
+  }),
+);
+
+admissionEventsRouter.post(
+  '/:id/exam-session',
+  manage,
+  validate({ params: eventParams, body: examSessionBody }),
+  asyncHandler(async (req, res) => {
+    ok(
+      res,
+      await leadEventsService.setExamSession(
+        leadCtxOf(req, res),
+        idOf(req),
+        req.body.examSessionId,
+      ),
+    );
+  }),
+);
+
+admissionEventsRouter.post(
+  '/:id/push-to-exam',
+  manage,
+  validate({ params: eventParams, body: pushToExamBody }),
+  asyncHandler(async (req, res) => {
+    ok(
+      res,
+      await leadEventsService.pushToExam(leadCtxOf(req, res), idOf(req), {
+        attendedOnly: req.body.attendedOnly,
+      }),
+    );
   }),
 );

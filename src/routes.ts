@@ -27,7 +27,7 @@ import { schoolAdminsRouter } from './modules/school-admins/school-admins.routes
 import { schoolsRouter } from './modules/schools/schools.routes';
 import { superadminsRouter } from './modules/superadmins/superadmins.routes';
 import { teachersRouter } from './modules/teachers/teachers.routes';
-import { leadsRouter, leadTasksRouter } from './modules/leads/leads.routes';
+import { admissionEventsRouter, leadsRouter, leadTasksRouter } from './modules/leads/leads.routes';
 import { journalRouter } from './modules/journal/journal.routes';
 import { telegramRouter } from './modules/telegram/telegram.routes';
 import { teacherActivityRouter } from './modules/teacher-activity/teacher-activity.routes';
@@ -67,4 +67,5 @@ apiRouter.use('/parent-announcements', parentAnnouncementsRouter);
 apiRouter.use('/finance', financeRouter);
 apiRouter.use('/leads', leadsRouter);
 apiRouter.use('/lead-tasks', leadTasksRouter);
+apiRouter.use('/admission-events', admissionEventsRouter);
 apiRouter.use('/teacher-activity', teacherActivityRouter);

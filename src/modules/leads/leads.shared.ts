@@ -9,6 +9,8 @@ import { AcademicYear } from '../../models/AcademicYear';
 import { escapeRegex, isId } from '../../utils/helpers';
 import { fmtDate } from '../../utils/dates';
 import { maskPhoneValue, normalizeUzPhone, parseUzPhone } from '../../utils/phone';
+import { AdmissionEvent } from '../../models/AdmissionEvent';
+import { AdmissionEventRegistration } from '../../models/AdmissionEventRegistration';
 import type { LeadCtx } from './leads.gate';
 
 /** Bitta lidni topadi (maktab + o'chirilmagan + ownerScope). Topilmasa 404 (boshqa maktab ham 404) */
@@ -213,7 +215,12 @@ export function toLeadListDto(l: LeadLike, names: Map<string, string>) {
 export function toLeadDetailDto(
   l: LeadLike,
   names: Map<string, string>,
-  extra: { existingFamily: boolean; openTasks: number; waitlistPosition?: number | null },
+  extra: {
+    existingFamily: boolean;
+    openTasks: number;
+    waitlistPosition?: number | null;
+    events?: LeadEventItem[];
+  },
 ) {
   return {
     ...toLeadListDto(l, names),
@@ -242,6 +249,7 @@ export function toLeadDetailDto(
     updatedAt: l.updatedAt,
     existingFamily: extra.existingFamily,
     openTasks: extra.openTasks,
+    events: extra.events ?? [],
   };
 }
 
@@ -288,17 +296,62 @@ export async function waitlistPosition(schoolId: string, l: LeadDoc): Promise<nu
   return ahead + 1;
 }
 
+export interface LeadEventItem {
+  registrationId: string;
+  eventId: string;
+  title: string;
+  type: string;
+  startsAt: Date;
+  place: string;
+  slotAt: Date | null;
+  status: string;
+  eventStatus: string;
+}
+
+/** Lid tafsilotidagi `events[]`: yaqin va o'tgan yozilishlar (so'nggi 50) */
+export async function leadEventsOf(schoolId: string, leadId: Types.ObjectId): Promise<LeadEventItem[]> {
+  const regs = await AdmissionEventRegistration.find({ schoolId, leadId }).limit(100).lean();
+  if (!regs.length) return [];
+  const evs = await AdmissionEvent.find({
+    schoolId,
+    _id: { $in: regs.map((r) => r.eventId) },
+  })
+    .select('title type startsAt place status')
+    .lean();
+  const evOf = new Map(evs.map((e) => [String(e._id), e]));
+  return regs
+    .filter((r) => evOf.has(String(r.eventId)))
+    .map((r) => {
+      const e = evOf.get(String(r.eventId))!;
+      return {
+        registrationId: String(r._id),
+        eventId: String(e._id),
+        title: e.title,
+        type: e.type,
+        startsAt: e.startsAt,
+        place: e.place,
+        slotAt: r.slotAt ?? null,
+        status: r.status,
+        eventStatus: e.status,
+      };
+    })
+    .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime())
+    .slice(0, 50);
+}
+
 /** Bitta lid tafsiloti (GET, PATCH va qadam javoblari uchun yagona shakl) */
 export async function leadDetail(lc: LeadCtx, lead: LeadDoc) {
-  const [names, family, openTasks, position] = await Promise.all([
+  const [names, family, openTasks, position, events] = await Promise.all([
     userNames([lead.ownerId, lead.createdBy]),
     existingFamilyCount(lc.schoolId, lead.phone),
     LeadTask.countDocuments({ schoolId: lc.schoolId, leadId: lead._id, status: 'open' }),
     waitlistPosition(lc.schoolId, lead),
+    leadEventsOf(lc.schoolId, lead._id),
   ]);
   return toLeadDetailDto(lead, names, {
     existingFamily: family > 0,
     openTasks,
     waitlistPosition: position,
+    events,
   });
 }

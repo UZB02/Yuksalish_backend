@@ -15,6 +15,7 @@ import { escapeRegex } from '../../utils/helpers';
 import { maskPhoneValue } from '../../utils/phone';
 import { nameKeyOf } from '../../utils/text';
 import { auditService } from '../audit/audit.service';
+import { releaseLeadRegistrations } from './leads.events.shared';
 import { syncAssessment } from './leads.exam.service';
 import type { LeadCtx } from './leads.gate';
 import type { BoardQuery, CreateBody, ListQuery, StageBody, UpdateBody } from './leads.schema';
@@ -284,6 +285,8 @@ export const leadsService = {
       { schoolId, leadId: lead._id, status: 'open' },
       { $set: { status: 'cancelled' } },
     );
+    // Tadbirlarga yozilishlar bekor, band joylar qaytariladi
+    await releaseLeadRegistrations(schoolId, lead._id, ctx.actor.id);
     await auditService.log({
       userId: ctx.actor.id,
       schoolId,
@@ -380,6 +383,7 @@ export const leadsService = {
         { schoolId, leadId: lead._id, status: 'open' },
         { $set: { status: 'cancelled' } },
       );
+      await releaseLeadRegistrations(schoolId, lead._id, ctx.actor.id);
     }
     if (input.remindAt) {
       await LeadTask.create({

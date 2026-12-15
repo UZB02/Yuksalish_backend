@@ -64,6 +64,8 @@ import { Question } from '../../src/models/Question';
 import { Lead } from '../../src/models/Lead';
 import { LeadActivity } from '../../src/models/LeadActivity';
 import { LeadTask } from '../../src/models/LeadTask';
+import { AdmissionEvent } from '../../src/models/AdmissionEvent';
+import { AdmissionEventRegistration } from '../../src/models/AdmissionEventRegistration';
 import { Student } from '../../src/models/Student';
 import { nameKeyOf } from '../../src/utils/text';
 import { RefreshToken } from '../../src/models/RefreshToken';
@@ -139,6 +141,8 @@ const ALL_MODELS: { init(): Promise<unknown>; deleteMany(f: object): PromiseLike
   Lead,
   LeadActivity,
   LeadTask,
+  AdmissionEvent,
+  AdmissionEventRegistration,
 ];
 
 /** Har bir test fayli uchun alohida baza; har testdan oldin tozalanadi */

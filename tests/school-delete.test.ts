@@ -154,6 +154,13 @@ const SEEDERS: Record<string, Seeder> = {
     phone: '+998901234567',
   }),
   leadActivities: ({ sid }) => ({ schoolId: sid, leadId: oid(), type: 'note', text: 'izoh' }),
+  admissionEvents: ({ sid, tag }) => ({
+    schoolId: sid,
+    type: 'open_day',
+    title: `Tadbir ${tag}`,
+    startsAt: FUTURE,
+  }),
+  admissionEventRegistrations: ({ sid }) => ({ schoolId: sid, eventId: oid(), leadId: oid() }),
   leadTasks: ({ sid }) => ({ schoolId: sid, leadId: oid(), dueAt: FUTURE }),
   parentNotifyJobs: ({ sid }) => ({
     schoolId: sid,

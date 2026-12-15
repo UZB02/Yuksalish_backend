@@ -88,7 +88,7 @@ export async function syncAssessment(lc: LeadCtx, lead: LeadDoc): Promise<boolea
   }
 }
 
-async function assertExamsEnabled(schoolId: string) {
+export async function assertExamsEnabled(schoolId: string) {
   const s = await settingsService.getEffective<ExamsSettings>(EXAMS_KEY, schoolId);
   if (!s.enabled) {
     throw AppError.forbidden(
