@@ -147,6 +147,14 @@ const SEEDERS: Record<string, Seeder> = {
     codeHash: `ph-${tag}`,
     expiresAt: FUTURE,
   }),
+  leads: ({ sid, tag }) => ({
+    schoolId: sid,
+    childFullName: `Lid ${tag}`,
+    nameKey: `lid ${tag}`,
+    phone: '+998901234567',
+  }),
+  leadActivities: ({ sid }) => ({ schoolId: sid, leadId: oid(), type: 'note', text: 'izoh' }),
+  leadTasks: ({ sid }) => ({ schoolId: sid, leadId: oid(), dueAt: FUTURE }),
   parentNotifyJobs: ({ sid }) => ({
     schoolId: sid,
     studentId: oid(),

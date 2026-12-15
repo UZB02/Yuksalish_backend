@@ -75,7 +75,7 @@ describe('parents stats', () => {
       activatedPct: 33.3,
       telegramPct: 33.3,
     });
-    expect(d.linksBySource).toEqual({ admin: 1, import: 1, phone_match: 2, invite_code: 0 });
+    expect(d.linksBySource).toEqual({ admin: 1, import: 1, phone_match: 2, invite_code: 0, lead: 0 });
     const c5 = d.classes.find((c: { className: string }) => c.className === '5-A');
     const c6 = d.classes.find((c: { className: string }) => c.className === '6-B');
     expect(d.classes.map((c: { className: string }) => c.className)).toEqual(['5-A', '6-B']);

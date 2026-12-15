@@ -34,6 +34,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
       code: appErr.code,
       message: appErr.message,
       ...(appErr.details?.length ? { details: appErr.details } : {}),
+      ...(appErr.data !== undefined ? { data: appErr.data } : {}),
     },
   });
 };

@@ -76,6 +76,7 @@ export async function toClassDtos(docs: ClassDoc[], schoolId: string) {
       subjects: subjectsOf.get(c.id) ?? [],
       studentsCount: countOf.get(c.id) ?? 0,
       isArchived: c.isArchived,
+      capacity: c.capacity ?? null,
       createdAt: c.createdAt,
     };
   });
@@ -89,6 +90,7 @@ const snapshot = (c: ClassDoc) => ({
   homeroomTeacherId: c.homeroomTeacherId ? String(c.homeroomTeacherId) : null,
   teacherIds: c.teacherIds.map(String),
   isArchived: c.isArchived,
+  capacity: c.capacity ?? null,
 });
 
 async function findOrFail(schoolId: string, id: string, actor?: AuthActor): Promise<ClassDoc> {
@@ -172,6 +174,7 @@ export const classesService = {
       homeroomTeacherId?: string | null;
       teacherIds: string[];
       subjects?: SubjectAssignmentInput[];
+      capacity?: number | null;
     },
   ) {
     let yearId = input.academicYearId;
@@ -215,6 +218,7 @@ export const classesService = {
         academicYearId: yearId,
         homeroomTeacherId: home,
         teacherIds,
+        capacity: input.capacity ?? null,
       });
     } catch (e) {
       if (isDuplicateKeyError(e)) throw nameTaken();
@@ -244,6 +248,7 @@ export const classesService = {
       homeroomTeacherId?: string | null;
       teacherIds?: string[];
       subjects?: SubjectAssignmentInput[];
+      capacity?: number | null;
     },
   ) {
     const cls = await findOrFail(schoolId, id);
@@ -256,6 +261,7 @@ export const classesService = {
     }
     if (patch.grade !== undefined) cls.grade = patch.grade;
     if (patch.section !== undefined) cls.section = patch.section;
+    if (patch.capacity !== undefined) cls.capacity = patch.capacity;
 
     if (
       patch.teacherIds !== undefined ||

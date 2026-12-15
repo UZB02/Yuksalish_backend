@@ -61,6 +61,9 @@ import { ExamJoinGuard } from '../../src/models/ExamJoinGuard';
 import { ExamSession } from '../../src/models/ExamSession';
 import { ExamTemplate } from '../../src/models/ExamTemplate';
 import { Question } from '../../src/models/Question';
+import { Lead } from '../../src/models/Lead';
+import { LeadActivity } from '../../src/models/LeadActivity';
+import { LeadTask } from '../../src/models/LeadTask';
 import { Student } from '../../src/models/Student';
 import { nameKeyOf } from '../../src/utils/text';
 import { RefreshToken } from '../../src/models/RefreshToken';
@@ -133,6 +136,9 @@ const ALL_MODELS: { init(): Promise<unknown>; deleteMany(f: object): PromiseLike
   FinanceReminderLog,
   ParentNotifyJob,
   ParentGradeJob,
+  Lead,
+  LeadActivity,
+  LeadTask,
 ];
 
 /** Har bir test fayli uchun alohida baza; har testdan oldin tozalanadi */

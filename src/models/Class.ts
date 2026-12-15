@@ -9,6 +9,8 @@ export interface IClass {
   homeroomTeacherId: Types.ObjectId | null;
   teacherIds: Types.ObjectId[];
   isArchived: boolean;
+  /** Sinf sig'imi (null = cheksiz). Faqat qabul (lidlar) ustasida ogohlantirish uchun */
+  capacity: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -24,6 +26,7 @@ const classSchema = new Schema<IClass>(
     homeroomTeacherId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     teacherIds: { type: [Schema.Types.ObjectId], default: [] },
     isArchived: { type: Boolean, default: false },
+    capacity: { type: Number, min: 1, max: 1000, default: null },
   },
   { timestamps: true },
 );

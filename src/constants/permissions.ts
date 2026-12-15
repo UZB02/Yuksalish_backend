@@ -209,6 +209,31 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
     label: "Moliya: onlayn to'lov kalitlarini kiritish (Payme)",
     roles: ['school_admin'],
   },
+  // Lidlar (qabul CRM). Barcha /leads/* endpointlari maktabda `leads.enabled` yoqilgan bo'lsagina ishlaydi
+  {
+    key: 'leads.view',
+    group: 'Lidlar',
+    label: "Lidlarni ko'rish (telefon to'liq)",
+    roles: ['school_admin'],
+  },
+  {
+    key: 'leads.manage',
+    group: 'Lidlar',
+    label: "Lidlarni boshqarish: yaratish, tahrir, bosqich, izoh, vazifa, mas'ul tayinlash",
+    roles: ['school_admin'],
+  },
+  {
+    key: 'leads.convert',
+    group: 'Lidlar',
+    label: "Lidni o'quvchiga aylantirish",
+    roles: ['school_admin'],
+  },
+  {
+    key: 'leads.reports',
+    group: 'Lidlar',
+    label: 'Lidlar hisobotlari va eksport',
+    roles: ['school_admin'],
+  },
 ];
 
 export const ALL_PERMISSION_KEYS = PERMISSION_CATALOG.map((p) => p.key);

@@ -9,6 +9,14 @@ import {
 } from './attendance.settings';
 import { EXAMS_DEFAULTS, EXAMS_KEY, examsValuesSchema, guardExamsWrite } from './exams.settings';
 import {
+  LEADS_DEFAULTS,
+  LEADS_KEY,
+  guardLeadsWrite,
+  leadsValuesSchema,
+  validateLeads,
+  type LeadsSettings,
+} from './leads.settings';
+import {
   FINANCE_DEFAULTS,
   FINANCE_KEY,
   assertFinanceScope,
@@ -185,6 +193,17 @@ export const SETTING_DEFS: Record<string, SettingDef> = {
     guardWrite: guardExamsWrite,
     detailAccess: (actor) =>
       actor.role === 'superadmin' || actor.permissions.includes('exams.manage'),
+  },
+  // Lidlar (qabul CRM): yozish — superadmin (hammasi) yoki leads.manage li maktab admini (enabled dan tashqari)
+  [LEADS_KEY]: {
+    key: LEADS_KEY,
+    defaults: LEADS_DEFAULTS as unknown as Obj,
+    valuesSchema: leadsValuesSchema,
+    validateMerged: (m) => validateLeads(m as unknown as LeadsSettings),
+    writeRoles: ['superadmin', 'school_admin'],
+    guardWrite: guardLeadsWrite,
+    detailAccess: (actor) =>
+      actor.role === 'superadmin' || actor.permissions.includes('leads.manage'),
   },
 };
 

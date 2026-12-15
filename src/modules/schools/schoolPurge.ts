@@ -17,6 +17,9 @@ import { FinanceAccount } from '../../models/FinanceAccount';
 import { FinanceCounter } from '../../models/FinanceCounter';
 import { FinanceReminderLog } from '../../models/FinanceReminderLog';
 import { FiscalReceipt } from '../../models/FiscalReceipt';
+import { Lead } from '../../models/Lead';
+import { LeadActivity } from '../../models/LeadActivity';
+import { LeadTask } from '../../models/LeadTask';
 import { LedgerEntry } from '../../models/LedgerEntry';
 import { PaymentProviderConfig } from '../../models/PaymentProviderConfig';
 import { ProviderTransaction } from '../../models/ProviderTransaction';
@@ -232,6 +235,10 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
   ),
   // Hisob raqamlari o'zgarmas (immutableCollection) -> native o'chiriladi
   bySchoolNative('financeAccounts', 'Moliya: onlayn to‘lov hisob raqamlari', FinanceAccount),
+  // Lidlar (qabul CRM): farzand yozuvlar -> lid
+  bySchool('leadTasks', 'Lid vazifalari', LeadTask),
+  bySchool('leadActivities', 'Lid faoliyat jurnali', LeadActivity),
+  bySchool('leads', 'Lidlar (qabul)', Lead),
   // Fayllar va import
   bySchool('photos', "Rasmlar (o'quvchi/o'qituvchi)", Photo),
   bySchool('importSessions', 'Import sessiyalari', ImportSession),

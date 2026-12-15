@@ -41,6 +41,8 @@ const STATUS: Record<ErrorCode, number> = {
 
 export class AppError extends Error {
   readonly status: number;
+  /** Ixtiyoriy qo'shimcha ma'lumot (javobda `error.data`): masalan, takroriy lidlar ro'yxati */
+  data?: unknown;
   constructor(
     readonly code: ErrorCode,
     message: string,
@@ -68,6 +70,12 @@ export class AppError extends Error {
   }
   static conflict(message: string, details?: ErrorDetail[]) {
     return new AppError('CONFLICT', message, details);
+  }
+  /** 409 + mijozga kerakli qo'shimcha ma'lumot (`error.data`) */
+  static conflictWithData(message: string, data: unknown) {
+    const e = new AppError('CONFLICT', message);
+    e.data = data;
+    return e;
   }
   /** Maxsus kodli 409 (frontend kod bo'yicha ajratadi) */
   static coded(

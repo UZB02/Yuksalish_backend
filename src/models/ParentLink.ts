@@ -4,7 +4,7 @@ export const PARENT_RELATIONS = ['father', 'mother', 'guardian', 'other'] as con
 export type ParentRelation = (typeof PARENT_RELATIONS)[number];
 export const PARENT_LINK_STATUSES = ['pending', 'active', 'blocked'] as const;
 export type ParentLinkStatus = (typeof PARENT_LINK_STATUSES)[number];
-export const PARENT_LINK_SOURCES = ['admin', 'import', 'phone_match', 'invite_code'] as const;
+export const PARENT_LINK_SOURCES = ['admin', 'import', 'phone_match', 'invite_code', 'lead'] as const;
 export type ParentLinkSource = (typeof PARENT_LINK_SOURCES)[number];
 
 /** Ota-ona <-> o'quvchi: bog'lanishning yagona manbai (`Student.parentPhone` emas) */
