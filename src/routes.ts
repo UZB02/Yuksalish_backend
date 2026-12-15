@@ -28,6 +28,11 @@ import { schoolsRouter } from './modules/schools/schools.routes';
 import { superadminsRouter } from './modules/superadmins/superadmins.routes';
 import { teachersRouter } from './modules/teachers/teachers.routes';
 import { admissionEventsRouter, leadsRouter, leadTasksRouter } from './modules/leads/leads.routes';
+import {
+  admissionTargetsRouter,
+  leadReportsRouter,
+  leadSourceCostsRouter,
+} from './modules/leads/leads.reports.routes';
 import { journalRouter } from './modules/journal/journal.routes';
 import { telegramRouter } from './modules/telegram/telegram.routes';
 import { teacherActivityRouter } from './modules/teacher-activity/teacher-activity.routes';
@@ -67,5 +72,8 @@ apiRouter.use('/parent-announcements', parentAnnouncementsRouter);
 apiRouter.use('/finance', financeRouter);
 apiRouter.use('/leads', leadsRouter);
 apiRouter.use('/lead-tasks', leadTasksRouter);
+apiRouter.use('/lead-reports', leadReportsRouter);
+apiRouter.use('/admission-targets', admissionTargetsRouter);
+apiRouter.use('/lead-source-costs', leadSourceCostsRouter);
 apiRouter.use('/admission-events', admissionEventsRouter);
 apiRouter.use('/teacher-activity', teacherActivityRouter);

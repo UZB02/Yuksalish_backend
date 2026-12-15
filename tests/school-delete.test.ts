@@ -162,6 +162,18 @@ const SEEDERS: Record<string, Seeder> = {
   }),
   admissionEventRegistrations: ({ sid }) => ({ schoolId: sid, eventId: oid(), leadId: oid() }),
   leadTasks: ({ sid }) => ({ schoolId: sid, leadId: oid(), dueAt: FUTURE }),
+  admissionTargets: ({ sid }) => ({
+    schoolId: sid,
+    academicYearId: oid(),
+    grade: 1,
+    targetCount: 10,
+  }),
+  leadSourceCosts: ({ sid, tag }) => ({
+    schoolId: sid,
+    source: 'call',
+    period: `p-${tag}`,
+    amount: 1000,
+  }),
   parentNotifyJobs: ({ sid }) => ({
     schoolId: sid,
     studentId: oid(),

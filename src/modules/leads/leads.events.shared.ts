@@ -12,6 +12,7 @@ import { clock, tashkentDate } from '../../utils/clock';
 import { auditService } from '../audit/audit.service';
 import type { LeadCtx } from './leads.gate';
 import { recomputeNextAction } from './leads.shared';
+import { bumpMaxStage } from './leads.derived';
 
 const TASHKENT_OFFSET_MS = 5 * 3_600_000;
 
@@ -178,6 +179,7 @@ export async function autoVisit(lc: LeadCtx, leadId: Types.ObjectId, eventTitle:
     { $set: { stage: 'visit', stageChangedAt: now } },
   );
   if (mv.modifiedCount === 0) return;
+  await bumpMaxStage(lc.schoolId, leadId, 'visit');
   await LeadActivity.create({
     schoolId: lc.schoolId,
     leadId,

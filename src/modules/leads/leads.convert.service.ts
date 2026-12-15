@@ -26,6 +26,7 @@ import type {
   ConvertStudentBody,
 } from './leads.schema';
 import { findLead, leadDetail } from './leads.shared';
+import { bumpMaxStage } from './leads.derived';
 
 /** Band qilish (lock) muddati: server qulasa lid shu vaqtdan keyin yana ochiladi */
 const LOCK_MS = 60_000;
@@ -524,6 +525,7 @@ export const leadConvertService = {
       if (fresh.stage === 'won' && fresh.convertedAt) return result(lc, id, false);
       throw AppError.conflict("Lid holati o'zgargan. Ma'lumotni yangilang");
     }
+    await bumpMaxStage(schoolId, lead._id, 'won');
     await LeadTask.updateMany(
       { schoolId, leadId: lead._id, status: 'open' },
       { $set: { status: 'cancelled' } },

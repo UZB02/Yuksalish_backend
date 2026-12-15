@@ -14,6 +14,17 @@ export type LeadStage = (typeof LEAD_STAGES)[number];
 /** Ochiq (faol) bosqichlar: won va lost yopiq hisoblanadi */
 export const LEAD_OPEN_STAGES = ['new', 'contacted', 'visit', 'assessment', 'offer'] as const;
 
+/** Voronka tartibi (past -> yuqori). `lost` bu tartibda emas; `won` eng yuqori */
+export const LEAD_FUNNEL_STAGES = [
+  'new',
+  'contacted',
+  'visit',
+  'assessment',
+  'offer',
+  'won',
+] as const;
+export type LeadFunnelStage = (typeof LEAD_FUNNEL_STAGES)[number];
+
 export const LEAD_SOURCES = [
   'call',
   'walk_in',
@@ -74,6 +85,10 @@ export interface ILead {
   /** Eng yaqin ochiq vazifadan hosila (LeadTask o'zgarganda qayta hisoblanadi) */
   nextActionAt: Date | null;
   nextActionNote: string;
+  /** Hosila (L5): birinchi qo'ng'iroq/izoh/uchrashuv/xabar vaqti; null = hali aloqa yo'q (yoki hali to'ldirilmagan eski lid) */
+  firstContactAt: Date | null;
+  /** Hosila (L5): voronkada eng uzoq yetgan ochiq/yutuq bosqich (lost hech qachon bo'lmaydi); null = eski lid, hisobotda to'ldiriladi */
+  maxStage: LeadFunnelStage | null;
   // Bog'lanishlar (L2+)
   examCandidateId: Types.ObjectId | null;
   assessment: { score: number; maxScore: number; passed: boolean | null; at: Date } | null;
@@ -148,6 +163,8 @@ const leadSchema = new Schema<ILead>(
     ownerId: oid('User'),
     nextActionAt: { type: Date, default: null },
     nextActionNote: { type: String, default: '' },
+    firstContactAt: { type: Date, default: null },
+    maxStage: { type: String, enum: [...LEAD_FUNNEL_STAGES, null], default: null },
     examCandidateId: oid('ExamCandidate'),
     assessment: {
       type: new Schema(
@@ -226,6 +243,7 @@ leadSchema.index({ schoolId: 1, stage: 1, nextActionAt: 1 });
 leadSchema.index({ schoolId: 1, ownerId: 1, nextActionAt: 1 });
 leadSchema.index({ schoolId: 1, phone: 1 });
 leadSchema.index({ schoolId: 1, createdAt: 1 });
+leadSchema.index({ schoolId: 1, maxStage: 1 });
 leadSchema.index({ schoolId: 1, piiPurgedAt: 1, updatedAt: 1 });
 
 export const Lead = model<ILead>('Lead', leadSchema);

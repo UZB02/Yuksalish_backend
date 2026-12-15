@@ -22,6 +22,8 @@ import { AdmissionEventRegistration } from '../../models/AdmissionEventRegistrat
 import { Lead } from '../../models/Lead';
 import { LeadActivity } from '../../models/LeadActivity';
 import { LeadTask } from '../../models/LeadTask';
+import { AdmissionTarget } from '../../models/AdmissionTarget';
+import { LeadSourceCost } from '../../models/LeadSourceCost';
 import { LedgerEntry } from '../../models/LedgerEntry';
 import { PaymentProviderConfig } from '../../models/PaymentProviderConfig';
 import { ProviderTransaction } from '../../models/ProviderTransaction';
@@ -244,6 +246,8 @@ export const SCHOOL_PURGE_STEPS: PurgeStep[] = [
     AdmissionEventRegistration,
   ),
   bySchool('admissionEvents', 'Qabul tadbirlari', AdmissionEvent),
+  bySchool('admissionTargets', "Qabul rejasi (sinf bo'yicha)", AdmissionTarget),
+  bySchool('leadSourceCosts', 'Lid manbalari xarajati', LeadSourceCost),
   bySchool('leadTasks', 'Lid vazifalari', LeadTask),
   bySchool('leadActivities', 'Lid faoliyat jurnali', LeadActivity),
   bySchool('leads', 'Lidlar (qabul)', Lead),

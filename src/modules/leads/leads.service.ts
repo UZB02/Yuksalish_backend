@@ -15,6 +15,7 @@ import { escapeRegex } from '../../utils/helpers';
 import { maskPhoneValue } from '../../utils/phone';
 import { nameKeyOf } from '../../utils/text';
 import { auditService } from '../audit/audit.service';
+import { bumpMaxStage } from './leads.derived';
 import { releaseLeadRegistrations } from './leads.events.shared';
 import { syncAssessment } from './leads.exam.service';
 import type { LeadCtx } from './leads.gate';
@@ -184,6 +185,7 @@ export const leadsService = {
         : null,
       createdVia: 'manual',
       stage: 'new',
+      maxStage: 'new',
       stageChangedAt: clock.now(),
       ownerId,
       duplicateOf: similar[0]?._id ?? null,
@@ -359,6 +361,8 @@ export const leadsService = {
         currentStage: fresh?.stage ?? from,
       });
     }
+
+    await bumpMaxStage(schoolId, lead._id, to);
 
     const text =
       to === 'lost'

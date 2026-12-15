@@ -13,6 +13,7 @@ import { EXAMS_KEY, type ExamsSettings } from '../settings/exams.settings';
 import { settingsService } from '../settings/settings.service';
 import type { LeadCtx } from './leads.gate';
 import { findLead, leadDetail } from './leads.shared';
+import { bumpMaxStage } from './leads.derived';
 
 /** Avtomatik bosqichga o'tkaziladigan bosqichlar (qolganlariga tegilmaydi) */
 const AUTO_STAGE_FROM = ['new', 'contacted', 'visit'] as const;
@@ -60,6 +61,7 @@ export async function syncAssessment(lc: LeadCtx, lead: LeadDoc): Promise<boolea
       if (mv.modifiedCount > 0) {
         lead.stage = 'assessment';
         lead.stageChangedAt = now;
+        await bumpMaxStage(lc.schoolId, lead._id, 'assessment');
         await LeadActivity.create({
           schoolId: lc.schoolId,
           leadId: lead._id,
