@@ -59,11 +59,7 @@ function parseDay(v: RawCell): string | null {
   return date ? fmtDate(date) : null;
 }
 
-const yearKey = (s: string) =>
-  cleanText(s)
-    .replace(/[–—]/g, '-')
-    .replace(/\s+/g, '')
-    .toLowerCase();
+const yearKey = (s: string) => cleanText(s).replace(/[–—]/g, '-').replace(/\s+/g, '').toLowerCase();
 
 /** Toshkent kuni boshi (UTC+5): hisobot kogortasi to'g'ri kunga tushishi uchun */
 const dayStart = (day: string) => new Date(`${day}T00:00:00+05:00`);
@@ -125,11 +121,13 @@ export const leadImportService = {
       for (const k of Object.keys(LEAD_COLUMNS) as LeadColumnKey[]) rawText[k] = asText(c[k], 300);
 
       const childFullName = asText(c.childName, 100);
-      if (childFullName.length < 2) errors.push("Bola F.I.Sh. kiritilmagan yoki juda qisqa");
-      else if (FORMULA_START.test(childFullName)) errors.push("Bola F.I.Sh. noto'g'ri belgi bilan boshlanadi");
+      if (childFullName.length < 2) errors.push('Bola F.I.Sh. kiritilmagan yoki juda qisqa');
+      else if (FORMULA_START.test(childFullName))
+        errors.push("Bola F.I.Sh. noto'g'ri belgi bilan boshlanadi");
 
       const contactName = asText(c.contactName, 100);
-      if (FORMULA_START.test(contactName)) errors.push("Ota-ona ismi noto'g'ri belgi bilan boshlanadi");
+      if (FORMULA_START.test(contactName))
+        errors.push("Ota-ona ismi noto'g'ri belgi bilan boshlanadi");
 
       const ph = parseUzPhone(asText(c.phone, 60));
       if (!ph.phone) errors.push(PHONE_ISSUE_TEXT[ph.issue ?? 'invalid']!);
@@ -178,7 +176,9 @@ export const leadImportService = {
         const s = matchName(STAGE_NAMES, stageRaw);
         if (!s) errors.push(`Bosqich noma'lum: ${stageRaw}`);
         else if (s === 'won') {
-          errors.push("'Qabul qilindi' bosqichi import qilinmaydi: lidni qabul ustasi orqali aylantiring");
+          errors.push(
+            "'Qabul qilindi' bosqichi import qilinmaydi: lidni qabul ustasi orqali aylantiring",
+          );
         } else stage = s;
       }
 
@@ -196,7 +196,8 @@ export const leadImportService = {
       const loginRaw = asText(c.owner, 60).toLowerCase();
       if (loginRaw) {
         ownerId = ownerByLogin.get(loginRaw) ?? null;
-        if (!ownerId) errors.push(`Mas'ul topilmadi yoki faol maktab administratori emas: ${loginRaw}`);
+        if (!ownerId)
+          errors.push(`Mas'ul topilmadi yoki faol maktab administratori emas: ${loginRaw}`);
       }
 
       let createdOn: string | null = null;
@@ -321,7 +322,9 @@ export const leadImportService = {
     const owners = new Set(
       (
         await User.find({
-          _id: { $in: [...new Set(todo.map((r) => r.mapped.ownerId).filter((x): x is string => !!x))] },
+          _id: {
+            $in: [...new Set(todo.map((r) => r.mapped.ownerId).filter((x): x is string => !!x))],
+          },
           role: 'school_admin',
           schoolId,
           isActive: true,
@@ -388,6 +391,8 @@ export const leadImportService = {
     }
 
     const counts = countOf(rows);
+    // O'tkazib yuborilgan = takrorlar (oldindan ko'rishdagi va tasdiqlashgacha paydo bo'lganlar); xato qatorlar alohida
+    const skipped = rows.length - created - counts.error;
     await auditService.log({
       userId: ctx.actor.id,
       schoolId,
@@ -396,7 +401,7 @@ export const leadImportService = {
       entityId: session.id,
       after: {
         created,
-        skipped: rows.length - created,
+        skipped,
         errors: counts.error,
         skipDuplicates,
         fileName: session.fileName,
@@ -405,7 +410,7 @@ export const leadImportService = {
     });
     return {
       created,
-      skipped: rows.length - created,
+      skipped,
       counts,
       errors: counts.error,
     };

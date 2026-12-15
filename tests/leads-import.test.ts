@@ -85,12 +85,37 @@ beforeEach(async () => {
   root = await makeUser({ username: 'root', role: 'superadmin' });
   await settingsStore.set('school', school.id, 'leads', { enabled: true }, root.id);
   await settingsStore.set('school', other.id, 'leads', { enabled: true }, root.id);
-  mgr = await makeUser({ username: 'mgr', role: 'school_admin', schoolId: school.id, permissions: PERMS });
-  await makeUser({ username: 'mgr2', role: 'school_admin', schoolId: school.id, permissions: PERMS });
-  await makeUser({ username: 'view', role: 'school_admin', schoolId: school.id, permissions: ['leads.view'] });
-  await makeUser({ username: 'omgr', role: 'school_admin', schoolId: other.id, permissions: PERMS });
+  mgr = await makeUser({
+    username: 'mgr',
+    role: 'school_admin',
+    schoolId: school.id,
+    permissions: PERMS,
+  });
+  await makeUser({
+    username: 'mgr2',
+    role: 'school_admin',
+    schoolId: school.id,
+    permissions: PERMS,
+  });
+  await makeUser({
+    username: 'view',
+    role: 'school_admin',
+    schoolId: school.id,
+    permissions: ['leads.view'],
+  });
+  await makeUser({
+    username: 'omgr',
+    role: 'school_admin',
+    schoolId: other.id,
+    permissions: PERMS,
+  });
   await makeUser({ username: 'offm', role: 'school_admin', schoolId: off.id, permissions: PERMS });
-  await makeUser({ username: 'inactive', role: 'school_admin', schoolId: school.id, isActive: false } as never);
+  await makeUser({
+    username: 'inactive',
+    role: 'school_admin',
+    schoolId: school.id,
+    isActive: false,
+  } as never);
   tok = (await login('mgr')).token;
   tok2 = (await login('mgr2')).token;
   tokView = (await login('view')).token;
@@ -115,8 +140,12 @@ describe('L7 import: shablon va ruxsat', () => {
     const rows = await readXlsx(res.body as Buffer);
     expect(rows[0]).toEqual(HEADER);
     expect(rows.length).toBe(2);
-    expect((await request(app).get('/api/v1/leads/import/template').set(bearer(tokView))).status).toBe(403);
-    expect((await request(app).get('/api/v1/leads/import/template').set(bearer(tokOff))).status).toBe(403);
+    expect(
+      (await request(app).get('/api/v1/leads/import/template').set(bearer(tokView))).status,
+    ).toBe(403);
+    expect(
+      (await request(app).get('/api/v1/leads/import/template').set(bearer(tokOff))).status,
+    ).toBe(403);
     expect((await preview([row({ 0: 'A B' })], tokView)).status).toBe(403);
     expect((await preview([row({ 0: 'A B' })], tokOff)).status).toBe(403);
     expect((await commit('a'.repeat(24), {}, tokView)).status).toBe(403);
@@ -159,8 +188,18 @@ describe('L7 import: preview', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const d = res.body.data;
     expect(d.counts).toEqual({ total: 7, new: 3, duplicate: 1, fileDuplicate: 1, error: 2 });
-    const by = Object.fromEntries(d.rows.map((r: { row: number; status: string }) => [r.row, r.status]));
-    expect(by).toEqual({ 2: 'new', 3: 'duplicate', 4: 'fileDuplicate', 5: 'new', 6: 'error', 7: 'error', 8: 'new' });
+    const by = Object.fromEntries(
+      d.rows.map((r: { row: number; status: string }) => [r.row, r.status]),
+    );
+    expect(by).toEqual({
+      2: 'new',
+      3: 'duplicate',
+      4: 'fileDuplicate',
+      5: 'new',
+      6: 'error',
+      7: 'error',
+      8: 'new',
+    });
     expect(d.rows[0].mapped.phone).toBe('+998903333333');
     expect(d.rows[1].duplicateOfId).toBeTruthy();
     expect(d.rows[4].errors.length).toBeGreaterThan(0);
@@ -247,9 +286,7 @@ describe('L7 import: preview', () => {
     );
     const big = await preview(many);
     expect(big.status).toBe(400);
-    const edge = await preview(
-      many.slice(0, 2000),
-    );
+    const edge = await preview(many.slice(0, 2000));
     expect(edge.status, JSON.stringify(edge.body).slice(0, 200)).toBe(200);
     expect(edge.body.data.counts.new).toBe(2000);
     const bad = await request(app)
@@ -264,7 +301,10 @@ describe('L7 import: preview', () => {
     const huge = await request(app)
       .post('/api/v1/leads/import/preview')
       .set(bearer(tok))
-      .attach('file', Buffer.alloc(5 * 1024 * 1024 + 10, 1), { filename: 'a.xlsx', contentType: XLSX_MIME });
+      .attach('file', Buffer.alloc(5 * 1024 * 1024 + 10, 1), {
+        filename: 'a.xlsx',
+        contentType: XLSX_MIME,
+      });
     expect(huge.status).toBe(400);
   }, 60_000);
 });
@@ -272,15 +312,32 @@ describe('L7 import: preview', () => {
 describe('L7 import: commit', () => {
   it('lidlar yaratiladi: createdVia import, createdAt = murojaat sanasi, bosqich/maxStage, faoliyat, audit', async () => {
     const res = await preview([
-      row({ [C.name]: 'Birinchi Bola', [C.phone]: '+998907000001', [C.date]: '01.10.2026', [C.note]: 'Eski murojaat' }),
-      row({ [C.name]: 'Ikkinchi Bola', [C.phone]: '+998907000002', [C.stage]: 'Test', [C.owner]: 'mgr2' }),
-      row({ [C.name]: 'Uchinchi Bola', [C.phone]: '+998907000003', [C.stage]: 'Rad etildi', [C.reason]: 'Uzoq', [C.date]: '05.01.2026' }),
+      row({
+        [C.name]: 'Birinchi Bola',
+        [C.phone]: '+998907000001',
+        [C.date]: '01.10.2026',
+        [C.note]: 'Eski murojaat',
+      }),
+      row({
+        [C.name]: 'Ikkinchi Bola',
+        [C.phone]: '+998907000002',
+        [C.stage]: 'Test',
+        [C.owner]: 'mgr2',
+      }),
+      row({
+        [C.name]: 'Uchinchi Bola',
+        [C.phone]: '+998907000003',
+        [C.stage]: 'Rad etildi',
+        [C.reason]: 'Uzoq',
+        [C.date]: '05.01.2026',
+      }),
       row({ [C.name]: '', [C.phone]: '+998907000004' }),
     ]);
     const id = res.body.data.sessionId;
     const c = await commit(id);
     expect(c.status, JSON.stringify(c.body)).toBe(200);
-    expect(c.body.data).toMatchObject({ created: 3, skipped: 1, errors: 1 });
+    // xato qator "o'tkazib yuborilgan" ga qo'shilmaydi (alohida errors)
+    expect(c.body.data).toMatchObject({ created: 3, skipped: 0, errors: 1 });
     const leads = await Lead.find({ schoolId: school.id }).sort({ nameKey: 1 }).lean();
     expect(leads).toHaveLength(3);
     const [a, b, d] = [
@@ -288,19 +345,32 @@ describe('L7 import: commit', () => {
       leads.find((l) => l.childFullName === 'Ikkinchi Bola')!,
       leads.find((l) => l.childFullName === 'Uchinchi Bola')!,
     ];
-    expect(a).toMatchObject({ createdVia: 'import', stage: 'new', maxStage: 'new', phone: '+998907000001' });
+    expect(a).toMatchObject({
+      createdVia: 'import',
+      stage: 'new',
+      maxStage: 'new',
+      phone: '+998907000001',
+    });
     expect(a.createdAt).toEqual(new Date('2026-10-01T00:00:00+05:00'));
     expect(a.stageChangedAt).toEqual(a.createdAt);
     expect(String(a.ownerId)).toBe(mgr.id); // bo'sh mas'ul -> import qilgan xodim
     expect(b).toMatchObject({ stage: 'assessment', maxStage: 'assessment' });
     expect(b.stageChangedAt).toEqual(NOW);
     expect(b.createdAt).toEqual(NOW);
-    expect(d).toMatchObject({ stage: 'lost', lostReason: 'Uzoq', maxStage: 'new', createdVia: 'import' });
+    expect(d).toMatchObject({
+      stage: 'lost',
+      lostReason: 'Uzoq',
+      maxStage: 'new',
+      createdVia: 'import',
+    });
     expect(d.createdAt).toEqual(new Date('2026-01-05T00:00:00+05:00'));
     expect(d.stageChangedAt).toEqual(NOW); // eski sana darrov tozalashga bermaydi
     const acts = await LeadActivity.find({ leadId: a._id }).lean();
     expect(acts).toHaveLength(1);
-    expect(acts[0]).toMatchObject({ type: 'system', text: "Excel'dan import. Izoh: Eski murojaat" });
+    expect(acts[0]).toMatchObject({
+      type: 'system',
+      text: "Excel'dan import. Izoh: Eski murojaat",
+    });
     expect((await LeadActivity.findOne({ leadId: b._id }).lean())?.text).toBe("Excel'dan import");
     const audit = await AuditLog.findOne({ action: 'lead.import' }).lean();
     expect(audit?.after).toMatchObject({ created: 3, errors: 1 });
@@ -316,7 +386,10 @@ describe('L7 import: commit', () => {
     expect(await Lead.countDocuments({ schoolId: school.id })).toBe(1);
     // parallel: faqat bittasi o'tadi
     const r2 = await preview([row({ [C.name]: 'Parallel Bola', [C.phone]: '+998907100002' })]);
-    const [x, y] = await Promise.all([commit(r2.body.data.sessionId), commit(r2.body.data.sessionId)]);
+    const [x, y] = await Promise.all([
+      commit(r2.body.data.sessionId),
+      commit(r2.body.data.sessionId),
+    ]);
     expect([x.status, y.status].sort()).toEqual([200, 409]);
     expect(await Lead.countDocuments({ schoolId: school.id, phone: '+998907100002' })).toBe(1);
   });
@@ -339,14 +412,18 @@ describe('L7 import: commit', () => {
     expect(p1.body.data.counts).toMatchObject({ new: 1, duplicate: 1, fileDuplicate: 1 });
     const c1 = await commit(p1.body.data.sessionId);
     expect(c1.body.data.created).toBe(1);
+    // ikki takror (bazada bor + fayl ichida) o'tkazib yuborildi, xato yo'q
+    expect(c1.body.data).toMatchObject({ skipped: 2, errors: 0 });
     expect(await Lead.countDocuments({ schoolId: school.id })).toBe(2);
 
-    const p2 = await preview([
-      row({ [C.name]: 'Takror Bola', [C.phone]: '+998907200001' }),
-    ]);
+    const p2 = await preview([row({ [C.name]: 'Takror Bola', [C.phone]: '+998907200001' })]);
     const c2 = await commit(p2.body.data.sessionId, { skipDuplicates: false });
     expect(c2.body.data.created).toBe(1);
-    const dup = await Lead.findOne({ schoolId: school.id, phone: '+998907200001', createdVia: 'import' }).lean();
+    const dup = await Lead.findOne({
+      schoolId: school.id,
+      phone: '+998907200001',
+      createdVia: 'import',
+    }).lean();
     expect(dup?.duplicateOf).toBeTruthy();
   });
 
@@ -411,13 +488,17 @@ describe('L7 import: errors.xlsx va maktablar/foydalanuvchilar chegarasi', () =>
     const id = p.body.data.sessionId;
     expect((await commit(id, {}, tokOther)).status).toBe(404);
     expect(
-      (await request(app).get(`/api/v1/leads/import/${id}/errors.xlsx`).set(bearer(tokOther))).status,
+      (await request(app).get(`/api/v1/leads/import/${id}/errors.xlsx`).set(bearer(tokOther)))
+        .status,
     ).toBe(404);
     expect((await commit(id, {}, tok2)).status).toBe(404);
     expect((await commit('b'.repeat(24))).status).toBe(404);
     expect((await commit('xyz')).status).toBe(400);
     expect(await Lead.countDocuments()).toBe(0);
-    await LeadImportSession.updateOne({ _id: id }, { $set: { expiresAt: new Date(NOW.getTime() - 1000) } });
+    await LeadImportSession.updateOne(
+      { _id: id },
+      { $set: { expiresAt: new Date(NOW.getTime() - 1000) } },
+    );
     expect((await commit(id)).status).toBe(404);
     expect(
       (await request(app).get(`/api/v1/leads/import/${id}/errors.xlsx`).set(bearer(tok))).status,

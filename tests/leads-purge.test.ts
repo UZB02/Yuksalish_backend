@@ -89,14 +89,24 @@ beforeEach(async () => {
   root = await makeUser({ username: 'root', role: 'superadmin' });
   await settingsStore.set('school', school.id, 'leads', { enabled: true }, root.id);
   await settingsStore.set('school', other.id, 'leads', { enabled: true }, root.id);
-  await makeUser({ username: 'mgr', role: 'school_admin', schoolId: school.id, permissions: PERMS });
+  await makeUser({
+    username: 'mgr',
+    role: 'school_admin',
+    schoolId: school.id,
+    permissions: PERMS,
+  });
   await makeUser({
     username: 'view',
     role: 'school_admin',
     schoolId: school.id,
     permissions: ['leads.view'],
   });
-  await makeUser({ username: 'omgr', role: 'school_admin', schoolId: other.id, permissions: PERMS });
+  await makeUser({
+    username: 'omgr',
+    role: 'school_admin',
+    schoolId: other.id,
+    permissions: PERMS,
+  });
   tok = (await login('mgr')).token;
   tokView = (await login('view')).token;
   tokOther = (await login('omgr')).token;
@@ -109,7 +119,9 @@ describe('L7 sozlamalar', () => {
     expect(leadsValuesSchema.safeParse({ wonRetentionDays: 0 }).success).toBe(false);
     expect(leadsValuesSchema.safeParse({ wonRetentionDays: 4000 }).success).toBe(false);
     expect(leadsValuesSchema.safeParse({ staleDays: 10 }).success).toBe(false);
-    expect(leadsValuesSchema.safeParse({ staleDays: 365, wonRetentionDays: 90 }).success).toBe(true);
+    expect(leadsValuesSchema.safeParse({ staleDays: 365, wonRetentionDays: 90 }).success).toBe(
+      true,
+    );
   });
 
   it('purgeEnabled ni faqat superadmin yozadi; maktab admini 403 va uni yo`qotmaydi', async () => {
@@ -345,6 +357,41 @@ describe('L7 tozalash jobi: chegaralar', () => {
       wonRetentionDays: 90,
       staleDays: 365,
     });
+  });
+
+  it('to`xtab qolgan tozalash: lid tozalangan, matn qolgan -> keyingi yurgizishda matn tozalanadi; ochiq lid matni tegilmaydi', async () => {
+    // Avvalgi yurgizish lidni tozalab, faoliyat/vazifa matnini tozalamasdan to'xtagan holat
+    const half = await lost(400, { piiPurgedAt: ago(2), phone: '', contactName: '' });
+    const open = await mk({ stage: 'contacted' });
+    await LeadActivity.create({
+      schoolId: school.id,
+      leadId: half._id,
+      type: 'note',
+      text: 'Qolib ketgan matn',
+      at: ago(500),
+    });
+    await LeadTask.create({
+      schoolId: school.id,
+      leadId: half._id,
+      dueAt: ago(450),
+      status: 'done',
+      note: 'n',
+      result: 'r',
+    });
+    await LeadActivity.create({
+      schoolId: school.id,
+      leadId: open._id,
+      type: 'note',
+      text: 'Ochiq lid izohi',
+      at: ago(1),
+    });
+    await runLeadPurge(NOW);
+    const ha = await LeadActivity.findOne({ leadId: half._id }).lean();
+    expect(ha?.text).toBe('');
+    const ht = await LeadTask.findOne({ leadId: half._id }).lean();
+    expect(ht).toMatchObject({ note: '', result: '' });
+    const oa = await LeadActivity.findOne({ leadId: open._id }).lean();
+    expect(oa?.text).toBe('Ochiq lid izohi');
   });
 
   it('L5 hisobot sonlari tozalashdan keyin ham bir xil', async () => {

@@ -54,10 +54,24 @@ function wipePipeline(wipeName: boolean, now: Date) {
   return [{ $set: set }];
 }
 
+/** Faqat allaqachon tozalangan (`piiPurgedAt` qo'yilgan) lidlarning faoliyat va vazifa matnlarini bo'shatadi */
+async function wipeTexts(schoolId: string, ids: Types.ObjectId[]): Promise<void> {
+  if (!ids.length) return;
+  await LeadActivity.updateMany(
+    { schoolId, leadId: { $in: ids }, text: { $ne: '' } },
+    { $set: { text: '' } },
+  );
+  await LeadTask.updateMany(
+    { schoolId, leadId: { $in: ids }, $or: [{ note: { $ne: '' } }, { result: { $ne: '' } }] },
+    { $set: { note: '', result: '' } },
+  );
+}
+
 /**
- * Berilgan lidlarning shaxsiy ma'lumotini tozalaydi (QAYTARIB BO'LMAYDI). Tartib: avval faoliyat/vazifa
- * matnlari, oxirida lidning o'zi (`piiPurgedAt` oxirida qo'yiladi: oraliqda to'xtasa keyingi yurgizish davom ettiradi).
- * `stageFilter` har lid uchun bosqich/sana shartini qayta tekshiradi (poyga himoyasi).
+ * Berilgan lidlarning shaxsiy ma'lumotini tozalaydi (QAYTARIB BO'LMAYDI). Tartib: avval lidning o'zi — `extra`
+ * bosqich/sana shartini shu paytda qayta tekshiradi (poyga himoyasi: oraliqda qayta ochilgan lid tegilmaydi);
+ * so'ng faoliyat/vazifa matnlari FAQAT haqiqatan tozalangan lidlar uchun. Oraliqda to'xtasa, qolgan matnlarni
+ * keyingi yurgizishdagi `sweepPurgedTexts` tozalaydi.
  */
 async function wipeLeads(
   schoolId: string,
@@ -67,20 +81,36 @@ async function wipeLeads(
   extra: Record<string, unknown>,
 ): Promise<number> {
   if (!ids.length) return 0;
-  await LeadActivity.updateMany(
-    { schoolId, leadId: { $in: ids }, text: { $ne: '' } },
-    { $set: { text: '' } },
-  );
-  await LeadTask.updateMany(
-    { schoolId, leadId: { $in: ids }, $or: [{ note: { $ne: '' } }, { result: { $ne: '' } }] },
-    { $set: { note: '', result: '' } },
-  );
   const r = await Lead.updateMany(
     { _id: { $in: ids }, schoolId, piiPurgedAt: null, ...extra } as never,
     wipePipeline(wipeName, now) as never,
     { timestamps: false, updatePipeline: true },
   );
+  if (r.modifiedCount > 0) {
+    const done = await Lead.find({ _id: { $in: ids }, schoolId, piiPurgedAt: now })
+      .select('_id')
+      .lean();
+    await wipeTexts(
+      schoolId,
+      done.map((d) => d._id),
+    );
+  }
   return r.modifiedCount;
+}
+
+/** Yaqinda tozalangan lidlarda qolib ketgan matnlar (masalan, server lid va matn tozalash orasida to'xtagan) */
+const SWEEP_DAYS = 7;
+async function sweepPurgedTexts(schoolId: string, now: Date): Promise<void> {
+  const since = new Date(now.getTime() - SWEEP_DAYS * DAY);
+  const recent = await Lead.find({ schoolId, piiPurgedAt: { $gte: since } })
+    .select('_id')
+    .lean();
+  for (let i = 0; i < recent.length; i += CHUNK) {
+    await wipeTexts(
+      schoolId,
+      recent.slice(i, i + CHUNK).map((d) => d._id),
+    );
+  }
 }
 
 interface Cutoffs {
@@ -250,7 +280,10 @@ async function purgeSchool(schoolId: string, s: LeadsSettings, now: Date) {
     if (done) stale += 1;
   }
 
-  // 2) Tozalash: rad etilgan (ism ham) va qabul qilingan (ism qoladi). Jami <= PURGE_BATCH
+  // 2) Oldingi yurgizishda qolib ketgan matnlar (lid tozalangan, matn tozalanmasdan to'xtagan holat)
+  await sweepPurgedTexts(schoolId, now);
+
+  // 3) Tozalash: rad etilgan (ism ham) va qabul qilingan (ism qoladi). Jami <= PURGE_BATCH
   const lostIds = (
     await Lead.find(lostFilter(schoolId, c))
       .sort({ stageChangedAt: 1, _id: 1 })
