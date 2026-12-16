@@ -156,6 +156,8 @@ export interface IExamAttempt {
   retakeUntil?: Date | null;
   /** Guruhli bloklar: boshlanganda snapshot `{blockId: groupId}` (guruh keyin o'zgarsa ham natija shu guruhga tegishli). Eski urinishlarda yo'q */
   blockGroups?: Record<string, string>;
+  /** Guruhli bloklar: boshlanganda shu o'quvchi guruhining usuli `{blockId: 'bank'|'file'}`. Eski urinishlarda yo'q */
+  blockContent?: Record<string, 'bank' | 'file'>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -201,6 +203,7 @@ const schema = new Schema<IExamAttempt>(
     scoredAt: { type: Date, default: null },
     retakeUntil: { type: Date, default: null },
     blockGroups: { type: Schema.Types.Mixed, default: undefined },
+    blockContent: { type: Schema.Types.Mixed, default: undefined },
   },
   { timestamps: true },
 );

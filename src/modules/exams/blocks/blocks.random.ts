@@ -30,6 +30,8 @@ import {
   contribAccess,
   groupIdField,
   resolveGroupFor,
+  guardGroupOf,
+  throwIfFileMode,
   withGroupGuard,
   writeGuard,
 } from './blocks.service';
@@ -263,7 +265,7 @@ export const randomService = {
         status: 'draft',
         isDeleted: { $ne: true },
         ...withGroupGuard(
-          writeGuard(ctx, c.role, c.b.blockId, now) as {
+          writeGuard(ctx, c.role, c.b.blockId, now, 'bank', guardGroupOf(c.b, groupId)) as {
             blocks: { $elemMatch: Record<string, unknown> };
           },
           groupId,
@@ -272,7 +274,11 @@ export const randomService = {
       },
       { $push: { 'blocks.$.contribRules': rule } },
     );
-    if (!r.matchedCount) throw AppError.forbidden('Blok hozir tahrirlash uchun yopiq');
+    if (!r.matchedCount) {
+      // Guruhli blok: guruh fayl usuliga o'tgan bo'lsa aniq 409 (guruhsiz blok: eskicha 403)
+      if (c.b.groupsEnabled) await throwIfFileMode(c.s._id, c.b.blockId, groupId);
+      throw AppError.forbidden('Blok hozir tahrirlash uchun yopiq');
+    }
     await audit(ctx, schoolId, 'exam.block.rule_add', String(c.s._id), null, {
       blockId: c.b.blockId,
       count: body.count,
@@ -315,7 +321,7 @@ export const randomService = {
         schoolId,
         status: 'draft',
         isDeleted: { $ne: true },
-        ...writeGuard(ctx, role, blockId, now),
+        ...writeGuard(ctx, role, blockId, now, 'bank', guardGroupOf(b, rule.groupId)),
       },
       { $set: { 'blocks.$[b].contribRules.$[r].count': body.count } },
       {
@@ -359,7 +365,7 @@ export const randomService = {
         schoolId,
         status: 'draft',
         isDeleted: { $ne: true },
-        ...writeGuard(ctx, role, blockId, now),
+        ...writeGuard(ctx, role, blockId, now, 'bank', guardGroupOf(b, rule.groupId)),
       },
       {
         $pull: {

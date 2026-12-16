@@ -89,6 +89,11 @@ export interface IBlockGroup {
   fileTest?: Record<string, unknown> | null;
   /** Savol id sidagi guruh kodi ('g1', 'g2'...): blok ichida takrorlanmaydi; yo'q = hali berilmagan */
   fileCode?: string | null;
+  /**
+   * Guruhning O'Z usuli ('bank' | 'file'). Yo'q/null = blok usuli (`block.content`). Eski hujjatlarda yo'q: avvalgidek.
+   * Samarali usul: `groupContentOf` (blocks.core.ts). Boshqa usul mazmuni o'chmaydi (yashirin saqlanadi).
+   */
+  content?: BlockContent | null;
 }
 
 export interface IExamTemplate {
@@ -156,6 +161,8 @@ export const blocksField = {
                 memberKeys: { type: [String], default: [] },
                 fileTest: { type: Schema.Types.Mixed, default: null },
                 fileCode: { type: String, default: null },
+                // Maydon yo'q (default yo'q): eski guruhlarga yozilmaydi; null/yo'q = blok usuli
+                content: { type: String, enum: [...BLOCK_CONTENTS, null] },
               },
               { _id: false },
             ),

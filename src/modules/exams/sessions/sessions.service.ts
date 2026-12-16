@@ -58,15 +58,18 @@ import {
   validateBlocksInput,
 } from './templates.service';
 import {
+  blockHasBank,
   blockQuestionCount,
   contribRuleOffset,
   effectiveItems,
   effectiveItemsForGroup,
+  groupContentOf,
   groupFileTestOf,
   normalizeBlocks,
   scoringModeOf,
   sumBlockDurations,
   timingModeOf,
+  visibleForInspect,
   type NBlock,
 } from '../blocks/blocks.core';
 import { fileTestSummary, keyPoints, poolOfFileBlock } from '../filetest/filetest.core';
@@ -426,6 +429,9 @@ function blockDto(b: NBlock, r: Awaited<ReturnType<typeof refs>>) {
             teacherName: g.teacherId ? (r.user.get(g.teacherId) ?? null) : null,
             memberCount: g.memberKeys.length,
             questionCount: blockQuestionCount(b, g.groupId),
+            /** SAMARALI usul (guruhning o'zi yoki blokniki) va guruhning o'z usuli (null = blok usuliga ergashadi) */
+            content: groupContentOf(b, g),
+            ownContent: g.content,
           })),
         }
       : {}),
@@ -589,11 +595,13 @@ async function freezePool(schoolId: string, s: ExamSessionDoc) {
   await assertFileBlocksReady(schoolId, s);
   // Guruhli fayl bloki: barcha guruhlar sun'iy savollari (qid da guruh kodi; yorliq "«Guruh» A varianti: 3-savol")
   const filePool = nblocks.flatMap((b) => {
-    if (b.content !== 'file') return [];
     if (!b.groupsEnabled) {
+      if (b.content !== 'file') return [];
       return b.fileTest ? poolOfFileBlock(b.blockId, b.subjectId, b.fileTest) : [];
     }
+    // Faqat fayl usulidagi guruhlar (bank guruhlari savollari qoidalar/qo'lda tanlangan savollar bilan keladi)
     return b.groups.flatMap((g) => {
+      if (groupContentOf(b, g) !== 'file') return [];
       const ft = groupFileTestOf(b, g);
       if (!ft) return [];
       if (!g.fileCode)
@@ -635,7 +643,9 @@ async function freezePool(schoolId: string, s: ExamSessionDoc) {
   const frozenBlocks = blockMode
     ? (s.blocks as unknown as Record<string, unknown>[]).map((b, bi) => {
         const nb = nblocks[bi]!;
-        const offset = contribRuleOffset(nb);
+        // Yashirin (fayl usulidagi guruh) qoidalari tekshirilmagan: indeks ko'rinadigan qoidalar bo'yicha
+        const vb = visibleForInspect(nb);
+        const offset = contribRuleOffset(vb);
         return {
           ...(typeof (b as { toObject?: () => object }).toObject === 'function'
             ? (b as unknown as { toObject: () => object }).toObject()
@@ -646,7 +656,7 @@ async function freezePool(schoolId: string, s: ExamSessionDoc) {
               : it,
           ),
           // Tasodifiy tanlash qoidalari (E8): effectiveItems ichida items(+1 qo'lda) dan keyin turadi
-          contribRules: nb.contribRules.map((r, ri) => ({
+          contribRules: nb.contribRules.map((r) => ({
             ruleId: r.ruleId,
             topicIds: r.topicIds.map(oid),
             allTopics: r.allTopics,
@@ -656,7 +666,7 @@ async function freezePool(schoolId: string, s: ExamSessionDoc) {
             addedBy: oid(r.addedBy),
             addedAt: r.addedAt,
             ...(r.groupId ? { groupId: r.groupId } : {}),
-            poolIds: (rulePools.get(`${bi}.${offset + ri}`) ?? []).map(oid),
+            poolIds: (rulePools.get(`${bi}.${offset + vb.contribRules.indexOf(r)}`) ?? []).map(oid),
           })),
         };
       })
@@ -775,9 +785,9 @@ export function assertBlockGroups(s: ExamSessionDoc) {
       if (n === 0) {
         add(`${label}: «${g.name}» guruhida savol yo'q (${members} ta o'quvchi)`);
       } else if (b.groupsEqual) {
-        // Fayl + kalit: maqsad yo'q, eng ko'p kalitli guruhga tenglashtiriladi
-        const want =
-          b.content !== 'file' && b.targetCount > 0 ? b.targetCount : Math.max(...counts);
+        // Faqat fayl guruhlari: maqsad yo'q, eng ko'p kalitli guruhga tenglashtiriladi. Bank guruhi bor blokda
+        // (aralash ham): maqsad (targetCount) bo'lsa shunga, bo'lmasa eng ko'pigiga
+        const want = blockHasBank(b) && b.targetCount > 0 ? b.targetCount : Math.max(...counts);
         if (n !== want) {
           add(
             `${label}: «${g.name}» guruhida ${n} ta savol, teng bo'lishi uchun ${want} ta kerak (${members} ta o'quvchi)`,
@@ -785,8 +795,9 @@ export function assertBlockGroups(s: ExamSessionDoc) {
         }
       }
     }
-    // Fayl + kalit: guruhlar umumiy ball bo'yicha ham teng (natijalar solishtirma bo'lishi uchun)
-    if (b.content === 'file' && b.groupsEqual) {
+    // Fayl + kalit: guruhlar umumiy ball bo'yicha ham teng (natijalar solishtirma bo'lishi uchun). Faqat HAMMA
+    // guruh fayl usulida bo'lsa: aralash blokda faqat savollar soni solishtiriladi (bank savollari ballari har xil)
+    if (b.groupsEqual && b.groups.every((g) => groupContentOf(b, g) === 'file')) {
       const pts = b.groups.map((g) =>
         g.fileTest?.variants[0] ? keyPoints(g.fileTest.variants[0].key) : 0,
       );

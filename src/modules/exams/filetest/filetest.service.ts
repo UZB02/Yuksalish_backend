@@ -11,7 +11,11 @@ import { isId } from '../../../utils/helpers';
 import { resolveExamScope } from '../exams.scope';
 import { isCreator, isSupervisor } from '../sessions/sessions.service';
 import {
+  blockHasBank,
+  blockHasFile,
+  attemptContentOf,
   blockQuestionCount,
+  groupContentOf,
   groupFileTestOf,
   normalizeBlocks,
   type NBlock,
@@ -180,8 +184,17 @@ export async function fileBlockAccess(
   return { s, b, role };
 }
 
-function assertFileMode(b: NBlock) {
-  if (b.content !== 'file') {
+/**
+ * Fayl + kalit usulini talab qiladi. Guruhli blokda `g` berilsa shu guruhning samarali usuli, berilmasa kamida bitta
+ * fayl guruhi; guruhsiz blokda blok usuli.
+ */
+function assertFileMode(b: NBlock, g?: NGroup | null) {
+  const file = b.groupsEnabled
+    ? g
+      ? groupContentOf(b, g) === 'file'
+      : blockHasFile(b)
+    : b.content === 'file';
+  if (!file) {
     throw AppError.conflict('Blok "Fayl + kalit" rejimida emas: avval shu rejimni tanlang');
   }
 }
@@ -241,15 +254,19 @@ function groupsOverview(b: NBlock, role: Role, actorId: string, locked: boolean)
   const delivery = b.fileTest?.delivery ?? 'screen';
   return b.groups.map((g) => {
     const ft = groupFileTestOf(b, g);
+    const content = groupContentOf(b, g);
     return {
       id: g.groupId,
       name: g.name,
       teacherId: g.teacherId,
       mine: g.teacherId === actorId,
       canEdit: !locked && (role === 'composer' || g.teacherId === actorId),
+      /** SAMARALI usul (guruhning o'zi yoki blokniki) va guruhning o'z usuli (null = blok usuliga ergashadi) */
+      content,
+      ownContent: g.content,
       ...fileTestSummary(ft ?? { delivery, variants: [] }),
-      /** Guruh testi rejalashtirishga tayyormi (strict tekshiruvdan o'tadimi) */
-      complete: validateFileTest(ft, true).length === 0,
+      /** Guruh testi rejalashtirishga tayyormi (strict tekshiruvdan o'tadimi); bank guruhida fayl talab qilinmaydi */
+      complete: content === 'file' ? validateFileTest(ft, true).length === 0 : true,
     };
   });
 }
@@ -281,6 +298,7 @@ async function putGroupTest(
       assertFileMode(b);
       assertUnlocked(s, b, a.role);
       g = fileGroupOf(b, a.role, ctx.actor.id, g0.groupId)!;
+      assertFileMode(b, g);
     }
     const code = g.fileCode ?? nextFileCode(b.groups.map((x) => x.fileCode));
     const after = b.groups.map((x) =>
@@ -288,8 +306,12 @@ async function putGroupTest(
         ? { ...x, fileTest: { delivery: ft.delivery, variants: ft.variants } }
         : x,
     );
-    const target = Math.min(...after.map((x) => fileTestCount(x.fileTest)));
-    const guard = writeGuard(ctx, role, b.blockId, clock.now(), 'file') as {
+    // Maqsad = eng kam to'ldirilgan guruh kaliti (faqat fayl guruhlari bo'lsa; aralash blokda bank maqsadi tegilmaydi)
+    const afterBlock = { ...b, groups: after.map((x) => ({ ...x, content: x.content })) };
+    const target = blockHasBank(afterBlock)
+      ? null
+      : Math.min(...after.map((x) => fileTestCount(x.fileTest)));
+    const guard = writeGuard(ctx, role, b.blockId, clock.now(), 'file', g.groupId) as {
       blocks: { $elemMatch: Record<string, unknown> };
     };
     const em = guard.blocks.$elemMatch;
@@ -312,7 +334,7 @@ async function putGroupTest(
             delivery: ft.delivery,
             variants: b.fileTest?.variants ?? [],
           } as never,
-          'blocks.$.targetCount': target,
+          ...(target === null ? {} : { 'blocks.$.targetCount': target }),
           'blocks.$.groupsRev': (b.groupsRev ?? 0) + 1,
         },
       },
@@ -349,9 +371,7 @@ export const fileTestService = {
       status: b.status,
       readyBy: b.readyBy,
       hasBank:
-        b.content === 'file'
-          ? b.bankCount > 0
-          : b.items.length + b.contribQuestions.length + b.contribRules.length > 0,
+        b.bankCount > 0 || b.items.length + b.contribQuestions.length + b.contribRules.length > 0,
       hasFile: b.groupsEnabled
         ? b.groups.some((x) =>
             (x.fileTest?.variants ?? []).some((v) => v.key.length || v.files.length),
@@ -360,6 +380,8 @@ export const fileTestService = {
       groupsEnabled: b.groupsEnabled,
       groupsEqual: b.groupsEqual,
       groupId: g?.groupId ?? null,
+      /** Tanlangan guruhning SAMARALI usuli va o'z usuli (guruhsiz yoki xulosa: yo'q) */
+      ...(g ? { groupContent: groupContentOf(b, g), groupOwnContent: g.content } : {}),
       ...(b.groupsEnabled ? { groups: groupsOverview(b, role, ctx.actor.id, lock !== null) } : {}),
       ...(overview
         ? {
@@ -391,6 +413,8 @@ export const fileTestService = {
       );
     }
     if (body.content === b.content) return fileTestService.get(ctx, schoolId, sessionId, blockId);
+    // Guruhli blokda blok usuli = o'z usuli yo'q guruhlar uchun standart (o'z usulli guruhlar o'zgarmaydi)
+    const ownUsul = b.groupsEnabled && b.groups.some((g) => g.content !== null);
     const set: Record<string, unknown> = {
       'blocks.$.content': body.content,
       // Usul o'zgardi: eski "tayyor" belgisi yangi mazmunga taalluqli emas
@@ -399,10 +423,11 @@ export const fileTestService = {
     };
     if (body.content === 'file') {
       set['blocks.$.bankTarget'] = b.bankTarget ?? b.targetCount;
-      // Guruhli blokda maqsad = eng kam to'ldirilgan guruh kaliti (guruhsiz: blok kaliti)
+      // Guruhli blokda maqsad = eng kam to'ldirilgan guruh kaliti (guruhsiz: blok kaliti). O'z usuli bor guruhlar
+      // (aralash blok) bo'lsa maqsad tegilmaydi: u bank maqsadi
       const have = blockQuestionCount({ ...b, content: 'file' });
-      if (have > 0) set['blocks.$.targetCount'] = have;
-    } else {
+      if (have > 0 && !ownUsul) set['blocks.$.targetCount'] = have;
+    } else if (!ownUsul) {
       set['blocks.$.targetCount'] = b.bankTarget ?? b.targetCount;
     }
     const r = await ExamSession.updateOne(
@@ -458,6 +483,7 @@ export const fileTestService = {
     assertFileMode(b);
     assertUnlocked(s, b, role);
     const g0 = fileGroupOf(b, role, ctx.actor.id, groupId);
+    assertFileMode(b, g0);
     const paper = body.delivery === 'paper';
     const ft: FileTest = {
       delivery: body.delivery,
@@ -556,6 +582,7 @@ export const fileTestService = {
     const { s, b, role } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
     assertFileMode(b);
     const g = fileGroupOf(b, role, ctx.actor.id, groupId);
+    assertFileMode(b, g);
     if (b.fileTest?.delivery === 'paper') {
       throw AppError.conflict('Qog‘ozda yetkazishda fayl yuklanmaydi: faqat kalit kiritiladi');
     }
@@ -604,6 +631,7 @@ export const fileTestService = {
     if (s.status === 'cancelled') throw AppError.conflict('Bekor qilingan imtihon');
     assertFileMode(b);
     const g = fileGroupOf(b, role, ctx.actor.id, groupId);
+    assertFileMode(b, g);
     if (!uploadPath)
       throw AppError.validation('Fayl yuborilmadi', [
         { path: 'file', message: 'Fayl yuborilmadi' },
@@ -679,7 +707,7 @@ export const fileTestService = {
   ) {
     const { b, role } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
     assertFileMode(b);
-    fileGroupOf(b, role, ctx.actor.id, groupId);
+    assertFileMode(b, fileGroupOf(b, role, ctx.actor.id, groupId));
     return parseKeyText(body.text, { options: body.options, points: body.points });
   },
 
@@ -704,7 +732,7 @@ export const fileTestService = {
       throw AppError.notFound('Imtihon topilmadi');
     }
     const blk = normalizeBlocks(s).find((x) => x.blockId === body.blockId);
-    if (!blk || blk.content !== 'file' || blk.fileTest?.delivery !== 'paper') {
+    if (!blk || !blockHasFile(blk) || blk.fileTest?.delivery !== 'paper') {
       throw AppError.conflict('Bu blokda qog‘oz variantini tuzatib bo‘lmaydi');
     }
     for (let attemptNo = 0; attemptNo < 3; attemptNo++) {
@@ -717,6 +745,10 @@ export const fileTestService = {
       if (blk.groupsEnabled) {
         const g = blk.groups.find((x) => x.groupId === a.blockGroups?.[body.blockId]);
         if (!g) throw AppError.conflict('O‘quvchining guruhi aniqlanmadi');
+        // Aralash blok: o'quvchi guruhi savollar banki usulida bo'lsa tuzatiladigan variant yo'q
+        if (attemptContentOf(blk, a) !== 'file') {
+          throw AppError.conflict('Bu o‘quvchining guruhida qog‘oz varianti yo‘q');
+        }
         code = g.fileCode;
         source = groupFileTestOf(blk, g);
       }

@@ -1,4 +1,5 @@
 import fs from 'fs/promises';
+import path from 'path';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { ExamAttempt } from '../src/models/ExamAttempt';
@@ -30,6 +31,12 @@ import {
 } from './helpers';
 
 useTestDb();
+// Parallel test fayllari (exams-filetest*) bir papkani beforeEach da o'chiradi: bu fayl o'z papkasida ishlaydi
+filesConfig.dir = path.resolve(
+  filesConfig.dir,
+  '..',
+  `exam-files-${path.basename(__filename, '.test.ts')}-${process.pid}`,
+);
 
 /**
  * "Fayl + kalit" rejimida blok guruhlari: har guruh o'z variantlari (A-D), fayllari va kalitini yuklaydi,

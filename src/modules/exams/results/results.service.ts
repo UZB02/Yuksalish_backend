@@ -24,6 +24,7 @@ import { audit, findSession, isCreator, isSupervisor } from '../sessions/session
 import { commonEnd } from '../sessions/timing';
 import { parentEvents } from '../../parent-notify/parent-notify.events';
 import {
+  attemptContentOf,
   effectiveItems,
   normalizeBlocks,
   scoringModeOf,
@@ -323,7 +324,8 @@ export const resultsService = {
       variants: a.fileVariants ?? {},
       /** Fayl + kalit bloklari (§23): qog'oz yetkazishda variantni tuzatish uchun harflar */
       fileBlocks: normalizeBlocks(s)
-        .filter((b) => b.content === 'file' && b.fileTest)
+        // Aralash blok: faqat o'quvchi guruhi fayl usulida bo'lsa (snapshot)
+        .filter((b) => b.fileTest && attemptContentOf(b, a) === 'file')
         .map((b) => {
           // Guruhli blok: harflar o'quvchining (snapshot) guruhi variantlari
           const g = b.groupsEnabled

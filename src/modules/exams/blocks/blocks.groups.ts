@@ -13,7 +13,9 @@ import { cleanText, nameKeyOf } from '../../../utils/text';
 import { resolveExamScope } from '../exams.scope';
 import { findSession, isCreator } from '../sessions/sessions.service';
 import {
+  blockHasBank,
   blockQuestionCount,
+  groupContentOf,
   groupHasFileTest,
   normalizeBlocks,
   type NBlock,
@@ -73,6 +75,13 @@ export const groupsSettingsBody = z
   .refine((v) => v.groupsEnabled !== undefined || v.groupsEqual !== undefined, {
     message: 'Kamida bitta sozlamani bering',
   });
+/**
+ * Guruh usulini almashtirish: `from` = mijoz ko'rgan joriy (samarali) usul; boshqa foydalanuvchi allaqachon
+ * almashtirgan bo'lsa 409.
+ */
+export const groupContentBody = z
+  .object({ content: z.enum(['bank', 'file']), from: z.enum(['bank', 'file']) })
+  .strict();
 export const groupAssignBody = z
   .object({
     assignments: z
@@ -139,6 +148,8 @@ const storeGroup = (g: NGroup) => ({
   // "Fayl + kalit": guruh testi va kodi guruhlar tahririda yo'qolmaydi (faqat variantlar saqlanadi, yetkazish blokda)
   fileTest: g.fileTest ? { variants: g.fileTest.variants } : null,
   fileCode: g.fileCode,
+  // Guruhning o'z usuli: guruhlar tahririda yo'qolmasin (yo'q = blok usuli, maydon yozilmaydi)
+  ...(g.content ? { content: g.content } : {}),
 });
 
 /** Urinishi boshlangan (yoki arxivlangan) ishtirokchilar: ularning guruhi o'zgarmaydi */
@@ -342,6 +353,9 @@ async function view(ctx: Ctx, a: Access) {
     memberKeys: g.memberKeys.filter((k) => people.has(k)),
     memberCount: g.memberKeys.filter((k) => people.has(k)).length,
     questionCount: blockQuestionCount(b, g.groupId),
+    /** SAMARALI usul (guruhning o'zi yoki blokniki) va guruhning o'z usuli (null = blok usuliga ergashadi) */
+    content: groupContentOf(b, g),
+    ownContent: g.content,
     /** Fayl + kalit: guruhda kalit yoki fayl bor */
     hasFileTest: groupHasFileTest(g),
     mine: g.teacherId === ctx.actor.id,
@@ -441,6 +455,7 @@ export const groupsService = {
         fileTest: null,
         // Savol id sidagi kod: blok ichida takrorlanmaydi (fayl + kalit rejimida ishlatiladi)
         fileCode: nextFileCode(a.b.groups.map((x) => x.fileCode)),
+        content: null,
       };
       let groups = [...a.b.groups, group];
       const keys = uniq(body.memberKeys);
@@ -460,6 +475,85 @@ export const groupsService = {
       id: gid,
       ...(await groupsService.get(ctx, schoolId, sessionId, blockId, via)),
     };
+  },
+
+  /**
+   * Guruh usulini almashtirish (savollar banki <-> fayl + kalit). Ruxsat: tuzuvchi hammasiga, o'qituvchi faqat o'z
+   * guruhiga. Qulf qoidalari blok usulini almashtirish (setContent) bilan bir xil. Yozuv atomik (`groupsRev`). Boshqa
+   * usul mazmuni O'CHMAYDI (yashirin saqlanadi). Fayl usuliga o'tganda guruh kodi bo'lmasa beriladi.
+   */
+  async setContent(
+    ctx: Ctx,
+    schoolId: string,
+    sessionId: string,
+    blockId: string,
+    via: Via,
+    groupId: string,
+    body: z.output<typeof groupContentBody>,
+  ) {
+    const check = (a: Access) => {
+      assertGroupsOn(a.b);
+      const g = a.b.groups.find((x) => x.groupId === groupId);
+      if (!g) throw AppError.notFound('Guruh topilmadi');
+      if (!a.composer && g.teacherId !== ctx.actor.id) {
+        throw AppError.forbidden('Bu guruh sizniki emas');
+      }
+      if (body.from !== groupContentOf(a.b, g)) {
+        throw AppError.conflict(
+          'Guruh usuli boshqa foydalanuvchi tomonidan o‘zgartirilgan: sahifani yangilang',
+        );
+      }
+      return g;
+    };
+    const a0 = await access(ctx, schoolId, sessionId, blockId, via);
+    assertUnlocked(a0.s, a0.b, a0.role);
+    const g0 = check(a0);
+    if (body.content === groupContentOf(a0.b, g0)) {
+      return groupsService.get(ctx, schoolId, sessionId, blockId, via);
+    }
+    await mutate(ctx, schoolId, sessionId, blockId, via, async (a) => {
+      const g = check(a);
+      const groups = a.b.groups.map((x) =>
+        x.groupId === groupId
+          ? {
+              ...x,
+              content: body.content,
+              fileCode:
+                body.content === 'file' && !x.fileCode
+                  ? nextFileCode(a.b.groups.map((y) => y.fileCode))
+                  : x.fileCode,
+            }
+          : x,
+      );
+      const set: Record<string, unknown> = {
+        // Usul o'zgardi: eski "tayyor" belgisi yangi mazmunga taalluqli emas (blok usuli almashtirgandagidek)
+        'blocks.$.status': 'open',
+        'blocks.$.readyBy': null,
+      };
+      // Maqsad (blok usulini almashtirishdagidek): bank guruhi qolmasa bank maqsadi `bankTarget` ga saqlanadi va
+      // maqsad = eng kam to'ldirilgan guruh kaliti; bank guruhi qaytsa bank maqsadi tiklanadi. Aralash blokda
+      // (bank guruhi bor) maqsad bank maqsadi bo'lib tegilmaydi
+      const after = { ...a.b, groups };
+      const had = blockHasBank(a.b);
+      const has = blockHasBank(after);
+      if (had && !has) {
+        set['blocks.$.bankTarget'] = a.b.bankTarget ?? a.b.targetCount;
+        const have = blockQuestionCount(after);
+        if (have > 0) set['blocks.$.targetCount'] = have;
+      } else if (!had && has) {
+        set['blocks.$.targetCount'] = a.b.bankTarget ?? a.b.targetCount;
+      }
+      return {
+        plan: {
+          groups,
+          set,
+          action: 'exam.block.group_content',
+          after: { groupId, name: g.name, content: body.content, from: body.from },
+        },
+        result: null,
+      };
+    });
+    return groupsService.get(ctx, schoolId, sessionId, blockId, via);
   },
 
   async update(

@@ -38,8 +38,10 @@ import {
   type BlockStateLike,
 } from '../exams/sessions/timing';
 import {
+  attemptContentOf,
   effectiveItems,
   effectiveItemsForGroup,
+  groupContentOf,
   groupFileTestOf,
   groupOfMember,
   normalizeBlocks,
@@ -297,26 +299,32 @@ function attemptFileTest(
  * variantni tanlagunicha `variant: null` va `variants` (tanlash uchun harflar). Kalit hech qachon chiqmaydi.
  */
 function fileBlocksView(
-  a: Pick<ExamAttemptDoc, 'fileVariants' | 'blockGroups'>,
+  a: Pick<ExamAttemptDoc, 'fileVariants' | 'blockGroups' | 'blockContent'>,
   session: ExamSessionDoc,
   visible: ReadonlySet<string>,
 ) {
   const variants = a.fileVariants ?? {};
-  return normalizeBlocks(session)
-    .filter((b) => b.content === 'file' && attemptFileTest(b, a).ft && visible.has(b.blockId))
-    .map((b) => {
-      const ft = attemptFileTest(b, a).ft!;
-      const chosen = variants[b.blockId] ?? null;
-      const v = ft.variants.find((x) => x.letter === chosen);
-      return {
-        blockId: b.blockId,
-        delivery: ft.delivery,
-        variant: chosen,
-        variants: ft.delivery === 'paper' ? ft.variants.map((x) => x.letter) : [],
-        kind: v?.kind ?? ft.variants[0]?.kind ?? 'pdf',
-        files: ft.delivery === 'screen' ? (v?.files ?? []).map((id) => ({ id })) : [],
-      };
-    });
+  return (
+    normalizeBlocks(session)
+      // Aralash blok: o'quvchi guruhi fayl usulida bo'lsagina (snapshot), bank guruhi o'quvchisiga fayl chiqmaydi
+      .filter(
+        (b) =>
+          attemptContentOf(b, a) === 'file' && attemptFileTest(b, a).ft && visible.has(b.blockId),
+      )
+      .map((b) => {
+        const ft = attemptFileTest(b, a).ft!;
+        const chosen = variants[b.blockId] ?? null;
+        const v = ft.variants.find((x) => x.letter === chosen);
+        return {
+          blockId: b.blockId,
+          delivery: ft.delivery,
+          variant: chosen,
+          variants: ft.delivery === 'paper' ? ft.variants.map((x) => x.letter) : [],
+          kind: v?.kind ?? ft.variants[0]?.kind ?? 'pdf',
+          files: ft.delivery === 'screen' ? (v?.files ?? []).map((id) => ({ id })) : [],
+        };
+      })
+  );
 }
 
 const poolOf = (s: ExamSessionDoc): Map<string, PoolQuestion> =>
@@ -895,6 +903,8 @@ export const examClientService = {
       // Guruhli bloklar: ishtirokchi faqat O'Z guruhining savollarini oladi; guruhi yo'q bo'lsa aniq xato
       // (urinish holati o'zgarmaydi). Guruhsiz blok: avvalgidek effectiveItems.
       const blockGroups: Record<string, string> = {};
+      // Guruhli bloklar: o'quvchi guruhining usuli snapshoti (boshlangandan keyin o'zgarmaydi)
+      const blockContent: Record<string, 'bank' | 'file'> = {};
       const itemsOf = (b: NBlock) => {
         if (!b.groupsEnabled) return effectiveItems(b);
         const g = groupOfMember(b, attempt.participantKey);
@@ -902,8 +912,11 @@ export const examClientService = {
           throw AppError.conflict('Guruhingiz belgilanmagan, nazoratchiga murojaat qiling');
         }
         blockGroups[b.blockId] = g.groupId;
-        // Fayl bloki: savollar guruh kalitidan (quyida), bank elementlari yo'q
-        return b.content === 'file' ? effectiveItems(b) : effectiveItemsForGroup(b, g.groupId);
+        // Fayl usuli: savollar guruh kalitidan (quyida), bank elementlari (umumiylari ham) yo'q. Bank usuli: umumiylar +
+        // shu guruhning o'z savollari
+        const content = groupContentOf(b, g);
+        blockContent[b.blockId] = content;
+        return content === 'file' ? [] : effectiveItemsForGroup(b, g.groupId);
       };
       const base = selectQuestions({
         ...(nblocks[0]!.legacy
@@ -929,7 +942,8 @@ export const examClientService = {
               nblocks.map(async (b) => {
                 // Guruhli blokda faqat O'Z guruhining variantlari (blockGroups snapshot: itemsOf da yozilgan)
                 const mine = attemptFileTest(b, { blockGroups });
-                if (b.content !== 'file' || !mine.ft?.variants.length) {
+                const content = attemptContentOf(b, { blockGroups, blockContent });
+                if (content !== 'file' || !mine.ft?.variants.length) {
                   return base.filter((o) => o.blockId === b.blockId);
                 }
                 // Qog'oz: variant o'quvchi tomonidan tanlanadi (chooseVariant), savollar o'shanda yaratiladi
@@ -973,7 +987,7 @@ export const examClientService = {
             assetIds,
             fileVariants,
             fileMap,
-            ...(Object.keys(blockGroups).length ? { blockGroups } : {}),
+            ...(Object.keys(blockGroups).length ? { blockGroups, blockContent } : {}),
             lastSeenAt: now,
           },
         },
@@ -1349,7 +1363,8 @@ export const examClientService = {
     if (bv && bv.id !== body.blockId) throw AppError.conflict('Bu blok hozir ochiq emas');
     const session = await loadSessionWithPool(attempt.sessionId);
     const blk = normalizeBlocks(session).find((b) => b.blockId === body.blockId);
-    if (!blk || blk.content !== 'file' || blk.fileTest?.delivery !== 'paper') {
+    // Aralash blok: o'quvchi guruhi savollar banki usulida bo'lsa variant tanlanmaydi
+    if (!blk || attemptContentOf(blk, attempt) !== 'file' || blk.fileTest?.delivery !== 'paper') {
       throw AppError.conflict('Bu blokda variant tanlanmaydi');
     }
     // Guruhli blok: variantlar faqat o'quvchi guruhiniki (boshqa guruh harfi 'Variant topilmadi')

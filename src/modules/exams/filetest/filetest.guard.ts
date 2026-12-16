@@ -2,7 +2,13 @@ import { Types } from 'mongoose';
 import { AppError } from '../../../core/errors';
 import { ExamFile } from '../../../models/ExamFile';
 import type { ExamSessionDoc } from '../../../models/ExamSession';
-import { groupFileTestOf, normalizeBlocks, type NBlock } from '../blocks/blocks.core';
+import {
+  blockHasFile,
+  groupContentOf,
+  groupFileTestOf,
+  normalizeBlocks,
+  type NBlock,
+} from '../blocks/blocks.core';
 import { validateFileTest } from './filetest.core';
 
 const oid = (s: string) => new Types.ObjectId(s);
@@ -40,7 +46,8 @@ export async function assertFilesExist(
  * savollar va ballar teng; ekranda fayllar diskda bo'lishi (muddati o'tmagan) shart.
  */
 export async function assertFileBlockReady(schoolId: string, sessionId: string, b: NBlock) {
-  if (b.content !== 'file') return;
+  // Faqat fayl usulidagi guruhlar/blok tekshiriladi (bank guruhi uchun fayl talab qilinmaydi)
+  if (!blockHasFile(b)) return;
   if (b.groupsEnabled) return assertGroupedFileBlockReady(schoolId, sessionId, b);
   const issues = validateFileTest(b.fileTest, true);
   if (issues.length) {
@@ -78,14 +85,15 @@ async function assertGroupedFileBlockReady(schoolId: string, sessionId: string, 
     ]);
   }
   const all: { path: string; message: string }[] = [];
-  for (const g of b.groups) {
+  const fileGroups = b.groups.filter((g) => groupContentOf(b, g) === 'file');
+  for (const g of fileGroups) {
     for (const i of validateFileTest(groupFileTestOf(b, g), true)) {
       all.push({ path: 'fileTest', message: `${label}: «${g.name}» guruhi: ${i.message}` });
     }
   }
   if (all.length) throw AppError.validation(`${label}: fayl testi to'liq emas`, all);
   if ((b.fileTest?.delivery ?? 'screen') !== 'screen') return;
-  for (const g of b.groups) {
+  for (const g of fileGroups) {
     const ids = g.fileTest!.variants.flatMap((v) => v.files);
     await assertFilesExist(schoolId, sessionId, b.blockId, ids, g.groupId);
     const notReady = await ExamFile.countDocuments({
@@ -112,9 +120,10 @@ export async function assertFileBlocksReady(schoolId: string, s: ExamSessionDoc)
 export async function expiredFilesOf(s: ExamSessionDoc): Promise<string[]> {
   const ids: string[] = [];
   for (const b of normalizeBlocks(s)) {
-    if (b.content === 'file' && b.fileTest?.delivery === 'screen') {
+    if (blockHasFile(b) && b.fileTest?.delivery === 'screen') {
       if (b.groupsEnabled) {
-        for (const g of b.groups) ids.push(...(g.fileTest?.variants ?? []).flatMap((v) => v.files));
+        for (const g of b.groups.filter((x) => groupContentOf(b, x) === 'file'))
+          ids.push(...(g.fileTest?.variants ?? []).flatMap((v) => v.files));
       } else {
         ids.push(...b.fileTest.variants.flatMap((v) => v.files));
       }

@@ -61,6 +61,80 @@ export interface NGroup {
   fileTest: FileTest | null;
   /** Savol id sidagi guruh kodi ('g1'...): blok ichida takrorlanmaydi; null = hali berilmagan */
   fileCode: string | null;
+  /**
+   * Guruhning O'Z usuli (null = blok usuli `NBlock.content`). Samarali usul faqat `groupContentOf` orqali olinadi.
+   * Eski hujjatlarda yo'q = null: xatti-harakat avvalgidek.
+   */
+  content: BlockContent | null;
+}
+
+/**
+ * Guruhning samarali usuli: guruhli blokda guruhning o'z usuli, yo'q bo'lsa blok usuli; guruhsiz blokda blok usuli.
+ * Eski hujjatlarda guruh usuli yo'q, shuning uchun natija `b.content` ga teng.
+ */
+export const groupContentOf = (
+  b: { groupsEnabled?: boolean; content?: BlockContent },
+  g: { content?: BlockContent | null },
+): BlockContent => (b.groupsEnabled ? (g.content ?? b.content ?? 'bank') : (b.content ?? 'bank'));
+
+type ContentView = {
+  groupsEnabled?: boolean;
+  content?: BlockContent;
+  groups?: { content?: BlockContent | null }[];
+};
+/**
+ * Blokda savollar banki usulidagi guruh bormi (guruhli blokda guruhlardan birortasi; guruhlar hali yo'q yoki guruhsiz
+ * blokda: blok usuli). Bank elementlari (items/contribQuestions/contribRules) faqat shunda o'quvchiga chiqadi.
+ */
+export const blockHasBank = (b: ContentView): boolean =>
+  b.groupsEnabled && b.groups?.length
+    ? b.groups.some((g) => groupContentOf(b, g) === 'bank')
+    : (b.content ?? 'bank') !== 'file';
+/** Blokda fayl + kalit usulidagi guruh bormi (blockHasBank ning ikkinchi tomoni) */
+export const blockHasFile = (b: ContentView): boolean =>
+  b.groupsEnabled && b.groups?.length
+    ? b.groups.some((g) => groupContentOf(b, g) === 'file')
+    : b.content === 'file';
+
+/**
+ * Urinish boshlanganda saqlangan usul (`blockContent` snapshot), bo'lmasa o'quvchi guruhining (blockGroups snapshot)
+ * joriy samarali usuli, bo'lmasa blok usuli. Guruhsiz blokda: blok usuli.
+ */
+export function attemptContentOf(
+  b: Pick<NBlock, 'blockId' | 'content' | 'groupsEnabled' | 'groups'>,
+  a: {
+    blockGroups?: Record<string, string> | null;
+    blockContent?: Record<string, string> | null;
+  },
+): BlockContent {
+  if (!b.groupsEnabled) return b.content;
+  const snap = a.blockContent?.[b.blockId];
+  if (snap === 'bank' || snap === 'file') return snap;
+  const g = b.groups.find((x) => x.groupId === a.blockGroups?.[b.blockId]);
+  return g ? groupContentOf(b, g) : b.content;
+}
+
+/**
+ * Tekshiruv (inspectBlocks) va muzlatish uchun ko'rinadigan blok: boshqa (yashirin) usuldagi guruhlarning qo'shilgan
+ * savollari/qoidalari tushib qoladi. Elementlar obyekti o'zgarmaydi (indeks moslashuvi uchun havola bilan solishtiring).
+ */
+export function visibleForInspect<
+  T extends Pick<NBlock, 'groupsEnabled' | 'groups' | 'content'> & {
+    contribQuestions: NBlockContrib[];
+    contribRules: NBlockRule[];
+  },
+>(b: T): T {
+  if (!b.groupsEnabled) return b;
+  const hidden = (gid: string | null | undefined) => {
+    const g = gid ? b.groups.find((x) => x.groupId === gid) : undefined;
+    return !!g && groupContentOf(b, g) === 'file';
+  };
+  if (![...b.contribQuestions, ...b.contribRules].some((x) => hidden(x.groupId))) return b;
+  return {
+    ...b,
+    contribQuestions: b.contribQuestions.filter((c) => !hidden(c.groupId)),
+    contribRules: b.contribRules.filter((r) => !hidden(r.groupId)),
+  };
 }
 
 /** Guruhli fayl blokida guruhning to'liq fayl testi (yetkazish blokdan); yo'q: null */
@@ -123,16 +197,15 @@ export function normalizeBlocks(doc: BlocksSource): NBlock[] {
   if (raw.length) {
     return raw.map((b) => {
       const nb = normalizeStoredBlock(b);
-      // Fayl bloki: savollar banki maydonlari e'tiborga olinmaydi (rejim almashtirilganda ma'lumot saqlanadi, lekin ishlatilmaydi)
-      return nb.content === 'file'
-        ? {
-            ...nb,
-            bankCount: blockQuestionCount({ ...nb, content: 'bank' }),
-            items: [],
-            contribQuestions: [],
-            contribRules: [],
-          }
-        : nb;
+      // Bank usulidagi guruh bor (yoki guruhsiz bank bloki): bank maydonlari ishlaydi, o'zgarishsiz
+      const hasBank = blockHasBank(nb);
+      if (nb.content !== 'file' && hasBank) return nb;
+      // Faqat fayl guruhlari / fayl bloki: savollar banki maydonlari e'tiborga olinmaydi (usul almashtirilganda ma'lumot
+      // saqlanadi, lekin ishlatilmaydi). Bank guruhi bor aralash blokda bank elementlari qoladi
+      const bankCount = bankItemsCount(nb);
+      return hasBank
+        ? { ...nb, bankCount }
+        : { ...nb, bankCount, items: [], contribQuestions: [], contribRules: [] };
     });
   }
   const sections = (doc.sections ?? []) as { items?: StoredItem[] }[];
@@ -211,6 +284,7 @@ function normalizeStoredBlock(b: Record<string, unknown>): NBlock {
       memberKeys: ((g.memberKeys as unknown[] | undefined) ?? []).map(str),
       fileTest: fileTestOf(g.fileTest),
       fileCode: typeof g.fileCode === 'string' && g.fileCode ? g.fileCode : null,
+      content: g.content === 'bank' || g.content === 'file' ? g.content : null,
     })),
     groupsRev: Number(b.groupsRev ?? 0),
   };
@@ -289,27 +363,41 @@ export function blockQuestionCount(
    */
   groupId?: string | null,
 ): number {
-  if (b.content === 'file') {
-    if (!b.groupsEnabled) return fileTestCount(b.fileTest ?? null);
-    // Guruhli fayl bloki: guruh kaliti; guruhsiz ishtirokchi (null) yoki guruhlar yo'q: 0
-    const gs = b.groups ?? [];
-    const own = (g: NGroup) => fileTestCount(g.fileTest);
-    if (groupId !== undefined) {
-      const g = groupId ? gs.find((x) => x.groupId === groupId) : undefined;
-      return g ? own(g) : 0;
-    }
-    return gs.length ? Math.min(...gs.map(own)) : 0;
+  if (!b.groupsEnabled) {
+    return b.content === 'file' ? fileTestCount(b.fileTest ?? null) : countItems(effectiveItems(b));
   }
-  if (b.groupsEnabled) {
-    const ids: (string | null)[] =
-      groupId !== undefined
-        ? [groupId]
-        : b.groups?.length
-          ? b.groups.map((g) => g.groupId)
-          : [null];
-    return Math.min(...ids.map((g) => countItems(effectiveItemsForGroup(b, g))));
-  }
-  return countItems(effectiveItems(b));
+  const gs = b.groups ?? [];
+  if (groupId !== undefined) return groupCountOf(b, groupId);
+  // Guruhlar yo'q: guruhsiz ishtirokchi (null). Fayl bloki: 0; bank: faqat umumiylar
+  if (!gs.length) return groupCountOf(b, null);
+  return Math.min(...gs.map((g) => groupCountOf(b, g.groupId)));
+}
+
+/**
+ * Guruhli blokda BITTA guruh ishtirokchisi oladigan savollar soni: guruhning samarali usuli bo'yicha (fayl: guruh kaliti;
+ * bank: umumiylar + guruhning o'z savollari). Guruhsiz ishtirokchi (null) yoki topilmagan guruh: blok usuli
+ * (fayl bloki: 0, bank: umumiylar).
+ */
+function groupCountOf(
+  b: Pick<NBlock, 'items' | 'contribQuestions'> & {
+    contribRules?: NBlockRule[];
+    content?: BlockContent;
+    groupsEnabled?: boolean;
+    groups?: NGroup[];
+  },
+  groupId: string | null,
+): number {
+  const g = groupId ? (b.groups ?? []).find((x) => x.groupId === groupId) : undefined;
+  const c = g ? groupContentOf(b, g) : (b.content ?? 'bank');
+  if (c === 'file') return g ? fileTestCount(g.fileTest) : 0;
+  return countItems(effectiveItemsForGroup(b, groupId));
+}
+
+/** Saqlangan bank elementlari soni (usuldan qat'i nazar): almashtirish tasdig'i uchun */
+function bankItemsCount(b: NBlock): number {
+  if (!b.groupsEnabled) return countItems(effectiveItems(b));
+  const ids: (string | null)[] = b.groups.length ? b.groups.map((g) => g.groupId) : [null];
+  return Math.min(...ids.map((g) => countItems(effectiveItemsForGroup(b, g))));
 }
 
 /** Elementlardagi savollar soni: qo'lda (takrorsiz) + qoidalar */
@@ -333,9 +421,10 @@ export function blockMaxQuestionCount(
     groups?: NGroup[];
   },
 ): number {
-  if (b.content === 'file' || !b.groupsEnabled) return blockQuestionCount(b);
+  // Bank guruhi yo'q (fayl bloki, faqat fayl guruhlari) yoki guruhsiz blok: blockQuestionCount (eskicha)
+  if (!b.groupsEnabled || !blockHasBank(b)) return blockQuestionCount(b);
   const ids: (string | null)[] = b.groups?.length ? b.groups.map((g) => g.groupId) : [null];
-  return Math.max(...ids.map((g) => countItems(effectiveItemsForGroup(b, g))));
+  return Math.max(...ids.map((g) => groupCountOf(b, g)));
 }
 
 /**

@@ -25,10 +25,12 @@ import { resolveExamScope, type ExamScope } from '../exams.scope';
 import { visibilityFilter } from '../exams.visibility';
 import {
   MAX_BLOCKS,
+  blockHasBank,
   effectiveItems,
   normalizeBlocks,
   scoringModeOf,
   timingModeOf,
+  visibleForInspect,
   type NBlock,
 } from '../blocks/blocks.core';
 import { cryptoShuffle } from '../blocks/blocks.pool';
@@ -441,7 +443,8 @@ export interface InspectBlock {
 export const inspectBlockOfStored = (b: NBlock): InspectBlock => ({
   title: b.title,
   subjectId: b.subjectId,
-  items: itemsDto(effectiveItems(b)),
+  // Fayl usulidagi guruhning (yashirin) savollari/qoidalari tekshirilmaydi
+  items: itemsDto(effectiveItems(visibleForInspect(b))),
 });
 
 /**
@@ -658,7 +661,10 @@ export function storeBlocks(
       title: cleanText(b.title || subjectNames.get(b.subjectId) || ''),
       // Guruhli fayl blokida maqsad = eng kam to'ldirilgan guruh kaliti
       targetCount:
-        content === 'file' && fileTest
+        content === 'file' &&
+        fileTest &&
+        // Aralash blok (bank guruhi bor): maqsad bank maqsadi, fayl kalitlaridan olinmaydi
+        !blockHasBank({ groupsEnabled, content, groups: keepGroups })
           ? groupsEnabled && keepGroups.length
             ? Math.min(...keepGroups.map((g) => fileTestCount(g.fileTest)))
             : fileTestCount(fileTest)
@@ -703,6 +709,8 @@ export function storeBlocks(
         // Guruh fayl testi/kodi tuzuvchi tahririda yo'qolmaydi (shablonda guruhlar bo'lmaydi: existing bo'sh)
         fileTest: g.fileTest ? { variants: g.fileTest.variants } : null,
         fileCode: g.fileCode,
+        // Guruhning o'z usuli tuzuvchi tahririda yo'qolmaydi (yo'q = blok usuli: maydon yozilmaydi)
+        ...(g.content ? { content: g.content } : {}),
       })),
       groupsRev: sameSubject ? prev!.groupsRev : 0,
       status: keepStatus ? prev!.status : ('open' as const),

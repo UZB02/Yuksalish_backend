@@ -20,9 +20,11 @@ import { questionsService } from '../questions.service';
 import { loadTopic, topicsService } from '../topics.service';
 import { findSession, isCreator } from '../sessions/sessions.service';
 import {
+  blockHasBank,
   blockMaxQuestionCount,
   blockQuestionCount,
   effectiveItems,
+  groupContentOf,
   groupHasFileTest,
   normalizeBlocks,
   type NBlock,
@@ -299,7 +301,15 @@ async function ensureExamTopic(ctx: Ctx, schoolId: string, subjectId: string, ex
   return t;
 }
 
-/** Yozuv sharti (atomik): tuzuvchi - blok mavjud; o'qituvchi - muddat, tayyorlik va biriktirilganlik shartlari */
+/**
+ * Yozuv sharti (atomik): tuzuvchi - blok mavjud; o'qituvchi - muddat, tayyorlik va biriktirilganlik shartlari.
+ *
+ * Guruhli blokda usul GURUH darajasida ham bo'lishi mumkin (`groups[].content`, yo'q = blok usuli). `groupId`:
+ * - `undefined`: blok usuli shart (guruhsiz blok va blok darajasidagi yozuvlar: AYNAN eskicha);
+ * - guruh id si: shu guruhning samarali usuli `content` bo'lishi shart (atomik, `$and` ichida: `g.content` null/yo'q
+ *   bo'lsa blok usuli); chaqiruvchi `blocks.$elemMatch.groups` ni o'zi qo'shsa ham to'qnashmaydi;
+ * - `null` (faqat bank): guruhli blokda umumiy yozuv: kamida bitta bank guruh (yoki guruhlar yo'q va blok usuli bank).
+ */
 export function writeGuard(
   ctx: Ctx,
   role: Role,
@@ -311,22 +321,66 @@ export function writeGuard(
    * yozuvi o'tmaydi (poyga).
    */
   content: 'bank' | 'file' = 'bank',
+  groupId?: string | null,
 ) {
-  const mode = content === 'file' ? { content: 'file' } : { content: { $ne: 'file' } };
+  const grouped = groupId !== undefined && (typeof groupId === 'string' || content === 'bank');
+  const mode = grouped
+    ? {}
+    : content === 'file'
+      ? { content: 'file' }
+      : { content: { $ne: 'file' } };
+  const and = grouped ? [groupModeCondition(content, groupId ?? null)] : [];
+  const extra = and.length ? { $and: and } : {};
   return role === 'composer'
-    ? { blocks: { $elemMatch: { blockId, ...mode } } }
+    ? { blocks: { $elemMatch: { blockId, ...mode, ...extra } } }
     : {
         $or: [{ contribDeadline: null }, { contribDeadline: { $gt: now } }],
         blocks: {
           $elemMatch: {
             blockId,
             ...mode,
+            ...extra,
             contributors: oid(ctx.actor.id),
             $or: [{ status: { $ne: 'ready' } }, { readyBy: 'contributor' }],
           },
         },
       };
 }
+
+/** writeGuard: guruh (yoki umumiy yozuv) samarali usuli `content` ekanini Mongo da tekshiradigan shart */
+function groupModeCondition(content: 'bank' | 'file', groupId: string | null) {
+  if (groupId === null) {
+    return {
+      $or: [
+        { groups: { $elemMatch: { content: 'bank' } } },
+        { content: { $ne: 'file' }, groups: { $elemMatch: { content: { $ne: 'file' } } } },
+        { content: { $ne: 'file' }, groups: { $size: 0 } },
+        { content: { $ne: 'file' }, groups: { $exists: false } },
+      ],
+    };
+  }
+  const other = content === 'file' ? 'bank' : 'file';
+  return {
+    $or: [
+      // Guruh o'z usuliga ega emas (null/yo'q): blok usuli; yoki guruh o'z usulini aynan shu usulga qo'ygan
+      content === 'file'
+        ? { content: 'file', groups: { $elemMatch: { groupId, content: { $ne: other } } } }
+        : {
+            content: { $ne: 'file' },
+            groups: { $elemMatch: { groupId, content: { $ne: other } } },
+          },
+      content === 'file'
+        ? { content: { $ne: 'file' }, groups: { $elemMatch: { groupId, content: 'file' } } }
+        : { content: 'file', groups: { $elemMatch: { groupId, content: 'bank' } } },
+    ],
+  };
+}
+
+/** writeGuard `groupId` argumenti: guruhsiz blokda yo'q (eskicha shart), guruhli blokda guruh yoki null (umumiy) */
+export const guardGroupOf = (
+  b: Pick<NBlock, 'groupsEnabled'>,
+  groupId: string | null | undefined,
+) => (b.groupsEnabled ? (groupId ?? null) : undefined);
 
 /**
  * Savol/qoida qaysi guruhga qo'shiladi. Guruhsiz blokda groupId berilmasligi shart (400). Guruhli blokda:
@@ -378,6 +432,31 @@ export function withGroupGuard<G extends { blocks: { $elemMatch: Record<string, 
   return guard;
 }
 
+/**
+ * Bank yozuvi o'tmaganda sababni aniqlaydi: guruh (yoki umumiy yozuvda hamma guruh / guruhsiz blok) fayl + kalit
+ * usuliga o'tgan bo'lsa 409; aks holda chaqiruvchi o'zi 403 (qulf) beradi.
+ */
+export async function throwIfFileMode(
+  sessionId: unknown,
+  blockId: string,
+  groupId: string | null | undefined,
+) {
+  const fresh = await ExamSession.findById(sessionId).select('blocks').lean();
+  const cur = fresh ? normalizeBlocks(fresh as never).find((x) => x.blockId === blockId) : null;
+  const g = groupId ? cur?.groups.find((x) => x.groupId === groupId) : undefined;
+  // Usul almashgan: guruhli blokda shu guruh (yoki umumiy yozuvda hamma guruh) fayl usulida
+  const fileMode = cur?.groupsEnabled
+    ? groupId
+      ? !!g && groupContentOf(cur, g) === 'file'
+      : !blockHasBank(cur)
+    : cur?.content === 'file';
+  if (fileMode) {
+    throw AppError.conflict(
+      'Blok "Fayl + kalit" rejimida: savol qo‘shish uchun avval savollar banki rejimiga o‘ting',
+    );
+  }
+}
+
 /** Savollarni blokka atomik qo'shadi (qulf shartlari filtrda: muddat/tayyorlik/holat poygasiga chidamli) */
 async function pushContrib(
   ctx: Ctx,
@@ -407,7 +486,9 @@ async function pushContrib(
   }
   if (!fresh.length) return { added: 0, skipped: ids.length };
   const guard = withGroupGuard(
-    writeGuard(ctx, role, b.blockId, now) as { blocks: { $elemMatch: Record<string, unknown> } },
+    writeGuard(ctx, role, b.blockId, now, 'bank', guardGroupOf(b, groupId)) as {
+      blocks: { $elemMatch: Record<string, unknown> };
+    },
     groupId,
     role === 'composer' ? null : ctx.actor.id,
   );
@@ -433,15 +514,7 @@ async function pushContrib(
     },
   );
   if (!r.matchedCount) {
-    const fresh = await ExamSession.findById(s._id).select('blocks').lean();
-    const cur = (fresh?.blocks as { blockId: string; content?: string }[] | undefined)?.find(
-      (x) => x.blockId === b.blockId,
-    );
-    if (cur?.content === 'file') {
-      throw AppError.conflict(
-        'Blok "Fayl + kalit" rejimida: savol qo‘shish uchun avval savollar banki rejimiga o‘ting',
-      );
-    }
+    await throwIfFileMode(s._id, b.blockId, groupId);
     throw AppError.forbidden('Blok hozir tahrirlash uchun yopiq');
   }
   await audit(ctx, schoolId, 'exam.block.question_add', String(s._id), null, {
@@ -562,8 +635,13 @@ export const blocksService = {
         schoolId,
         b,
         (addedBy) => lock === null && (role === 'composer' || addedBy === ctx.actor.id),
-        b.groupsEnabled && role !== 'composer'
-          ? (gid) => !gid || b.groups.some((g) => g.groupId === gid && g.teacherId === ctx.actor.id)
+        // Fayl usulidagi guruhning (yashirin) savollari/qoidalari ko'rinmaydi; o'qituvchi faqat o'z guruhinikini ko'radi
+        b.groupsEnabled
+          ? (gid) => {
+              const g = gid ? b.groups.find((x) => x.groupId === gid) : undefined;
+              if (g && groupContentOf(b, g) === 'file') return false;
+              return role === 'composer' || !gid || (!!g && g.teacherId === ctx.actor.id);
+            }
           : undefined,
       ),
     );
@@ -595,6 +673,18 @@ export const blocksService = {
                 b.groups.filter((g) => g.teacherId === ctx.actor.id).length === 1
                   ? b.groups.find((g) => g.teacherId === ctx.actor.id)!.groupId
                   : null,
+              /**
+               * Guruhlar va ularning usuli: `content` = SAMARALI usul (guruhning o'zi yoki blokniki), `ownContent` =
+               * guruhning o'z usuli (null = blok usuliga ergashadi)
+               */
+              groups: b.groups.map((g) => ({
+                id: g.groupId,
+                name: g.name,
+                teacherId: g.teacherId,
+                mine: g.teacherId === ctx.actor.id,
+                content: groupContentOf(b, g),
+                ownContent: g.content,
+              })),
             }
           : {}),
         /** 'file': fayl + kalit (savollar banki o'rniga fayl testi tahrirlanadi) */

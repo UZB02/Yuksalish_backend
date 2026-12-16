@@ -69,12 +69,13 @@ export const blockHeadersOf = (s: ExamSessionDoc) =>
 
 /** Ishtirokchining fayl bloklaridagi variantlari: "A" yoki "A/C" (blok tartibida); yo'q: null */
 export function variantLabelOf(
-  blocks: { blockId: string; content: string }[],
+  blocks: { blockId: string; content: string; groupsEnabled?: boolean }[],
   variants: Record<string, string> | undefined,
 ): string | null {
   const v = variants ?? {};
+  // Guruhli blokda usul guruh darajasida bo'lishi mumkin: variant faqat fayl usulidagi o'quvchiga beriladi (fileVariants)
   const letters = blocks
-    .filter((b) => b.content === 'file' && v[b.blockId])
+    .filter((b) => (b.content === 'file' || b.groupsEnabled) && v[b.blockId])
     .map((b) => v[b.blockId]!);
   return letters.length ? letters.join('/') : null;
 }

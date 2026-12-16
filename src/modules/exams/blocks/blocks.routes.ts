@@ -19,6 +19,7 @@ import {
 import { addQuestionsBody, blocksService, groupIdField, readyBody } from './blocks.service';
 import {
   groupAssignBody,
+  groupContentBody,
   groupCreateBody,
   groupPatchBody,
   groupsService,
@@ -370,6 +371,25 @@ const groupRoutes = (
       ok(
         res,
         await groupsService.update(
+          getCtx(req),
+          sid(req),
+          sess,
+          blk,
+          via,
+          P(req).groupId!,
+          req.body,
+        ),
+      );
+    }),
+  );
+  blocksRouter.patch(
+    `${base}/groups/:groupId/content`,
+    validate({ params: paramsG, body: groupContentBody }),
+    asyncHandler(async (req, res) => {
+      const [sess, blk] = ids(req);
+      ok(
+        res,
+        await groupsService.setContent(
           getCtx(req),
           sid(req),
           sess,
