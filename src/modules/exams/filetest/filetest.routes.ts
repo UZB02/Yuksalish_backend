@@ -12,6 +12,7 @@ import {
   contentBody,
   fileTestBody,
   fileTestService,
+  groupQuery,
   parseKeyBody,
   variantCorrectBody,
 } from './filetest.service';
@@ -26,24 +27,29 @@ const sid = (req: { schoolId?: string }) => req.schoolId as string;
 const blockIdSchema = z.string().regex(/^[0-9a-f]{24}$/);
 const mine = z.object({ sessionId: objectIdSchema, blockId: blockIdSchema });
 const P = (req: { params: unknown }) => req.params as Record<string, string>;
+/** Guruhli blok: `?groupId=` (validate dan keyin tozalangan) */
+const G = (req: { query: unknown }) => (req.query as { groupId?: string }).groupId;
 const uploadPathOf = (req: unknown) => (req as { file?: { path: string } }).file?.path;
 
 export const FILE_EXPIRED_MESSAGE = 'Fayl muddati tugagan';
 
 fileTestRouter.get(
   '/my-blocks/:sessionId/:blockId/file-test',
-  validate({ params: mine }),
+  validate({ params: mine, query: groupQuery }),
   asyncHandler(async (req, res) => {
     const p = P(req);
-    ok(res, await fileTestService.get(getCtx(req), sid(req), p.sessionId!, p.blockId!));
+    ok(res, await fileTestService.get(getCtx(req), sid(req), p.sessionId!, p.blockId!, G(req)));
   }),
 );
 fileTestRouter.put(
   '/my-blocks/:sessionId/:blockId/file-test',
-  validate({ params: mine, body: fileTestBody }),
+  validate({ params: mine, query: groupQuery, body: fileTestBody }),
   asyncHandler(async (req, res) => {
     const p = P(req);
-    ok(res, await fileTestService.put(getCtx(req), sid(req), p.sessionId!, p.blockId!, req.body));
+    ok(
+      res,
+      await fileTestService.put(getCtx(req), sid(req), p.sessionId!, p.blockId!, req.body, G(req)),
+    );
   }),
 );
 fileTestRouter.put(
@@ -60,12 +66,19 @@ fileTestRouter.put(
 fileTestRouter.post(
   '/my-blocks/:sessionId/:blockId/file-test/key/parse',
   examPasteLimiter,
-  validate({ params: mine, body: parseKeyBody }),
+  validate({ params: mine, query: groupQuery, body: parseKeyBody }),
   asyncHandler(async (req, res) => {
     const p = P(req);
     ok(
       res,
-      await fileTestService.parseKey(getCtx(req), sid(req), p.sessionId!, p.blockId!, req.body),
+      await fileTestService.parseKey(
+        getCtx(req),
+        sid(req),
+        p.sessionId!,
+        p.blockId!,
+        req.body,
+        G(req),
+      ),
     );
   }),
 );
@@ -73,7 +86,7 @@ fileTestRouter.post(
   '/my-blocks/:sessionId/:blockId/files',
   examAssetUploadLimiter,
   uploadTestFile,
-  validate({ params: mine }),
+  validate({ params: mine, query: groupQuery }),
   asyncHandler(async (req, res) => {
     const p = P(req);
     ok(
@@ -84,6 +97,7 @@ fileTestRouter.post(
         p.sessionId!,
         p.blockId!,
         uploadPathOf(req),
+        G(req),
       ),
     );
   }),
@@ -92,7 +106,7 @@ fileTestRouter.post(
   '/my-blocks/:sessionId/:blockId/files/:fileId/replace',
   examAssetUploadLimiter,
   uploadTestFile,
-  validate({ params: mine.extend({ fileId: objectIdSchema }) }),
+  validate({ params: mine.extend({ fileId: objectIdSchema }), query: groupQuery }),
   asyncHandler(async (req, res) => {
     const p = P(req);
     ok(
@@ -104,13 +118,14 @@ fileTestRouter.post(
         p.blockId!,
         p.fileId!,
         uploadPathOf(req),
+        G(req),
       ),
     );
   }),
 );
 fileTestRouter.get(
   '/my-blocks/:sessionId/:blockId/files/:fileId',
-  validate({ params: mine.extend({ fileId: objectIdSchema }) }),
+  validate({ params: mine.extend({ fileId: objectIdSchema }), query: groupQuery }),
   asyncHandler(async (req, res) => {
     const p = P(req);
     const doc = await fileTestService.fileFor(
@@ -119,6 +134,7 @@ fileTestRouter.get(
       p.sessionId!,
       p.blockId!,
       p.fileId!,
+      G(req),
     );
     const gone = () =>
       res

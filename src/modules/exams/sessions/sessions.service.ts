@@ -62,13 +62,14 @@ import {
   contribRuleOffset,
   effectiveItems,
   effectiveItemsForGroup,
+  groupFileTestOf,
   normalizeBlocks,
   scoringModeOf,
   sumBlockDurations,
   timingModeOf,
   type NBlock,
 } from '../blocks/blocks.core';
-import { fileTestSummary, poolOfFileBlock } from '../filetest/filetest.core';
+import { fileTestSummary, keyPoints, poolOfFileBlock } from '../filetest/filetest.core';
 import { assertFileBlocksReady, expiredFilesOf } from '../filetest/filetest.guard';
 import { ExamEntryCode } from '../../../models/ExamEntryCode';
 import {
@@ -586,9 +587,20 @@ async function freezePool(schoolId: string, s: ExamSessionDoc) {
   if (docs.length > MAX_POOL) throw AppError.validation('Savollar to‘plami juda katta');
   // Fayl + kalit bloklari (§22): to'liq tekshiruv, kalit sun'iy savollarga aylanadi
   await assertFileBlocksReady(schoolId, s);
-  const filePool = nblocks.flatMap((b) =>
-    b.content === 'file' && b.fileTest ? poolOfFileBlock(b.blockId, b.subjectId, b.fileTest) : [],
-  );
+  // Guruhli fayl bloki: barcha guruhlar sun'iy savollari (qid da guruh kodi; yorliq "«Guruh» A varianti: 3-savol")
+  const filePool = nblocks.flatMap((b) => {
+    if (b.content !== 'file') return [];
+    if (!b.groupsEnabled) {
+      return b.fileTest ? poolOfFileBlock(b.blockId, b.subjectId, b.fileTest) : [];
+    }
+    return b.groups.flatMap((g) => {
+      const ft = groupFileTestOf(b, g);
+      if (!ft) return [];
+      if (!g.fileCode)
+        throw AppError.conflict(`«${g.name}» guruhi kodi yo'q: fayl testini qayta saqlang`);
+      return poolOfFileBlock(b.blockId, b.subjectId, ft, { code: g.fileCode, name: g.name });
+    });
+  });
   const pool = [
     ...docs.map((q) => ({
       questionId: q._id,
@@ -728,10 +740,6 @@ export function assertBlockGroups(s: ExamSessionDoc) {
     if (!b.groupsEnabled) continue;
     const label = b.title || `${bi + 1}-blok`;
     const add = (message: string) => errors.push({ path: `blocks.${bi}.groups`, message });
-    if (b.content === 'file') {
-      add(`${label}: fayl + kalit blokida guruh bo'lmaydi`);
-      continue;
-    }
     if (!b.groups.length) {
       add(`${label}: guruhlar yaratilmagan (${s.participants.length} ta o'quvchi)`);
       continue;
@@ -767,10 +775,26 @@ export function assertBlockGroups(s: ExamSessionDoc) {
       if (n === 0) {
         add(`${label}: «${g.name}» guruhida savol yo'q (${members} ta o'quvchi)`);
       } else if (b.groupsEqual) {
-        const want = b.targetCount > 0 ? b.targetCount : Math.max(...counts);
+        // Fayl + kalit: maqsad yo'q, eng ko'p kalitli guruhga tenglashtiriladi
+        const want =
+          b.content !== 'file' && b.targetCount > 0 ? b.targetCount : Math.max(...counts);
         if (n !== want) {
           add(
             `${label}: «${g.name}» guruhida ${n} ta savol, teng bo'lishi uchun ${want} ta kerak (${members} ta o'quvchi)`,
+          );
+        }
+      }
+    }
+    // Fayl + kalit: guruhlar umumiy ball bo'yicha ham teng (natijalar solishtirma bo'lishi uchun)
+    if (b.content === 'file' && b.groupsEqual) {
+      const pts = b.groups.map((g) =>
+        g.fileTest?.variants[0] ? keyPoints(g.fileTest.variants[0].key) : 0,
+      );
+      const ref = counts.findIndex((n) => n > 0);
+      for (const [gi, g] of b.groups.entries()) {
+        if (ref >= 0 && counts[gi]! > 0 && Math.abs(pts[gi]! - pts[ref]!) > 1e-6) {
+          add(
+            `${label}: «${g.name}» guruhida ballar yig'indisi ${pts[gi]}, «${b.groups[ref]!.name}» guruhida ${pts[ref]}: teng bo'lishi kerak`,
           );
         }
       }

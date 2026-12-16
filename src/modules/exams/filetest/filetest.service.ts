@@ -10,8 +10,21 @@ import { clock } from '../../../utils/clock';
 import { isId } from '../../../utils/helpers';
 import { resolveExamScope } from '../exams.scope';
 import { isCreator, isSupervisor } from '../sessions/sessions.service';
-import { normalizeBlocks, type NBlock } from '../blocks/blocks.core';
-import { assertUnlocked, audit, lockOf, writeGuard, type Role } from '../blocks/blocks.service';
+import {
+  blockQuestionCount,
+  groupFileTestOf,
+  normalizeBlocks,
+  type NBlock,
+  type NGroup,
+} from '../blocks/blocks.core';
+import {
+  assertUnlocked,
+  audit,
+  lockOf,
+  resolveGroupFor,
+  writeGuard,
+  type Role,
+} from '../blocks/blocks.service';
 import {
   DEFAULT_OPTIONS,
   MAX_ACCEPTED,
@@ -26,7 +39,9 @@ import {
   fileTestCount,
   fileTestSummary,
   insertBlockItems,
+  nextFileCode,
   orderOfVariant,
+  parseFileQid,
   parseKeyText,
   validateFileTest,
   type FileTest,
@@ -96,18 +111,47 @@ export const contentBody = z
   .strict();
 export type ContentBody = z.output<typeof contentBody>;
 
-/** Fayl rejimiga o'tishda atomik shart: blokda guruhlar yoqilmagan (poygada guruh yoqilsa o'tish rad etiladi) */
-function withNoGroups<G extends { blocks: { $elemMatch: Record<string, unknown> } }>(
-  guard: G,
-  to: 'bank' | 'file',
-): G {
-  if (to === 'file') guard.blocks.$elemMatch.groupsEnabled = { $ne: true };
-  return guard;
-}
+/**
+ * Guruhli fayl blokida endpointlar guruhni QUERY da oladi: `?groupId=<guruh id>` (guruhli blokda majburiy, guruhsiz blokda
+ * taqiqlangan; yagona istisno: GET file-test guruhsiz so'ralsa guruhlar xulosasi qaytadi).
+ */
+export const groupQuery = z
+  .object({
+    groupId: z
+      .string()
+      .regex(/^[0-9a-f]{24}$/)
+      .optional(),
+  })
+  .strip();
+export type GroupQuery = z.output<typeof groupQuery>;
 
 export const variantCorrectBody = z
   .object({ blockId: z.string().regex(/^[0-9a-f]{24}$/), variant: z.enum(VARIANT_LETTERS) })
   .strict();
+
+/**
+ * Guruhni aniqlaydi va ruxsatni tekshiradi (bank savollaridagi guruh ruxsati bilan bir xil mantiq: resolveGroupFor).
+ * Guruhsiz blok: groupId taqiqlangan (null qaytadi). Guruhli blok: groupId majburiy; tuzuvchi hammasi, o'qituvchi
+ * faqat teacherId = o'zi bo'lgan guruh (aks holda 403), guruh yo'q: 404.
+ */
+function fileGroupOf(
+  b: NBlock,
+  role: Role,
+  actorId: string,
+  groupId?: string | null,
+): NGroup | null {
+  if (b.groupsEnabled && !groupId) {
+    throw AppError.validation('Guruhni tanlang', [
+      { path: 'groupId', message: 'Guruhli blokda groupId berilishi shart' },
+    ]);
+  }
+  const gid = resolveGroupFor(b, role, actorId, groupId);
+  return gid ? (b.groups.find((g) => g.groupId === gid) ?? null) : null;
+}
+
+/** Faol fayl testi: guruhli blokda guruhniki (yetkazish blokdan), aks holda blokniki */
+const activeFileTest = (b: NBlock, g: NGroup | null): FileTest | null =>
+  g ? groupFileTestOf(b, g) : b.fileTest;
 
 const toValidation = (issues: ValidationIssue[]) =>
   AppError.validation(
@@ -159,15 +203,15 @@ const fileDto = (
   state: f.state,
 });
 
-async function viewOf(schoolId: string, sessionId: string, b: NBlock) {
-  const ft = b.fileTest;
+async function viewOf(schoolId: string, sessionId: string, b: NBlock, g: NGroup | null) {
+  const ft = activeFileTest(b, g);
   const ids = (ft?.variants ?? []).flatMap((v) => v.files);
   const files = ids.length
     ? await ExamFile.find({ schoolId, sessionId, _id: { $in: ids.map(oid) } }).lean()
     : [];
   const byId = new Map(files.map((f) => [String(f._id), f]));
   return {
-    delivery: ft?.delivery ?? 'screen',
+    delivery: ft?.delivery ?? b.fileTest?.delivery ?? 'screen',
     variants: (ft?.variants ?? []).map((v) => ({
       letter: v.letter,
       kind: v.kind,
@@ -192,11 +236,111 @@ async function viewOf(schoolId: string, sessionId: string, b: NBlock) {
   };
 }
 
+/** Guruhli blokda guruhlar xulosasi (kalitsiz): har guruh qancha savol/variant/fayl, to'liqmi, tahrir qila oladimi */
+function groupsOverview(b: NBlock, role: Role, actorId: string, locked: boolean) {
+  const delivery = b.fileTest?.delivery ?? 'screen';
+  return b.groups.map((g) => {
+    const ft = groupFileTestOf(b, g);
+    return {
+      id: g.groupId,
+      name: g.name,
+      teacherId: g.teacherId,
+      mine: g.teacherId === actorId,
+      canEdit: !locked && (role === 'composer' || g.teacherId === actorId),
+      ...fileTestSummary(ft ?? { delivery, variants: [] }),
+      /** Guruh testi rejalashtirishga tayyormi (strict tekshiruvdan o'tadimi) */
+      complete: validateFileTest(ft, true).length === 0,
+    };
+  });
+}
+
+/**
+ * Guruh testini atomik yozadi: filtrda `groupsRev` (guruhlar tahriri bilan poyga: biri o'tadi, ikkinchisi qayta
+ * o'qib urinadi), guruh mavjudligi va (o'qituvchi uchun) guruh egasi. Yozilgani: guruh `fileTest`i (faqat variantlar),
+ * guruh kodi (birinchi marta atomik beriladi), blok yetkazish usuli va maqsad (eng kam to'ldirilgan guruh kaliti).
+ * Qaytadi: guruhning oldingi testi (olib tashlangan fayllarni o'chirish uchun).
+ */
+async function putGroupTest(
+  ctx: Ctx,
+  schoolId: string,
+  s0: ExamSessionDoc,
+  b0: NBlock,
+  role: Role,
+  g0: NGroup,
+  ft: FileTest,
+): Promise<FileTest | null> {
+  let s = s0;
+  let b = b0;
+  let g = g0;
+  for (let i = 0; i < 4; i++) {
+    if (i > 0) {
+      // Poyga: yangi holatni o'qib, qulf va ruxsatni qayta tekshiramiz
+      const a = await fileBlockAccess(ctx, schoolId, String(s0._id), b0.blockId);
+      s = a.s;
+      b = a.b;
+      assertFileMode(b);
+      assertUnlocked(s, b, a.role);
+      g = fileGroupOf(b, a.role, ctx.actor.id, g0.groupId)!;
+    }
+    const code = g.fileCode ?? nextFileCode(b.groups.map((x) => x.fileCode));
+    const after = b.groups.map((x) =>
+      x.groupId === g.groupId
+        ? { ...x, fileTest: { delivery: ft.delivery, variants: ft.variants } }
+        : x,
+    );
+    const target = Math.min(...after.map((x) => fileTestCount(x.fileTest)));
+    const guard = writeGuard(ctx, role, b.blockId, clock.now(), 'file') as {
+      blocks: { $elemMatch: Record<string, unknown> };
+    };
+    const em = guard.blocks.$elemMatch;
+    em.groupsEnabled = true;
+    em.groupsRev = b.groupsRev ? b.groupsRev : { $in: [0, null] };
+    em.groups = {
+      $elemMatch: {
+        groupId: g.groupId,
+        ...(role === 'composer' ? {} : { teacherId: oid(ctx.actor.id) }),
+      },
+    };
+    const r = await ExamSession.updateOne(
+      { _id: s._id, schoolId, status: 'draft', isDeleted: { $ne: true }, ...guard },
+      {
+        $set: {
+          'blocks.$.groups.$[g].fileTest': { variants: ft.variants } as never,
+          'blocks.$.groups.$[g].fileCode': code,
+          // Yetkazish butun blok uchun bitta; blokning o'z (yashirin) variantlari tegilmaydi
+          'blocks.$.fileTest': {
+            delivery: ft.delivery,
+            variants: b.fileTest?.variants ?? [],
+          } as never,
+          'blocks.$.targetCount': target,
+          'blocks.$.groupsRev': (b.groupsRev ?? 0) + 1,
+        },
+      },
+      { arrayFilters: [{ 'g.groupId': g.groupId }] },
+    );
+    if (r.matchedCount) return g.fileTest;
+  }
+  throw AppError.conflict(
+    'Guruhlar boshqa foydalanuvchi tomonidan o‘zgartirilgan: sahifani yangilang',
+  );
+}
+
 export const fileTestService = {
-  /** Blok fayl testi: variantlar, fayllar va KALIT (faqat tuzuvchi/biriktirilgan o'qituvchi) */
-  async get(ctx: Ctx, schoolId: string, sessionId: string, blockId: string) {
+  /**
+   * Blok fayl testi: variantlar, fayllar va KALIT (faqat tuzuvchi/biriktirilgan o'qituvchi). Guruhli blokda
+   * `groupId` bilan shu guruh testi; groupId siz: faqat guruhlar xulosasi (variantlar bo'sh, kalit yo'q).
+   */
+  async get(
+    ctx: Ctx,
+    schoolId: string,
+    sessionId: string,
+    blockId: string,
+    groupId?: string | null,
+  ) {
     const { s, b, role } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
     const lock = lockOf(s, b, clock.now(), role);
+    const overview = b.groupsEnabled && !groupId;
+    const g = overview ? null : fileGroupOf(b, role, ctx.actor.id, groupId);
     return {
       role,
       content: b.content,
@@ -208,8 +352,22 @@ export const fileTestService = {
         b.content === 'file'
           ? b.bankCount > 0
           : b.items.length + b.contribQuestions.length + b.contribRules.length > 0,
-      hasFile: (b.fileTest?.variants ?? []).some((v) => v.key.length > 0 || v.files.length > 0),
-      ...(await viewOf(schoolId, sessionId, b)),
+      hasFile: b.groupsEnabled
+        ? b.groups.some((x) =>
+            (x.fileTest?.variants ?? []).some((v) => v.key.length || v.files.length),
+          )
+        : (b.fileTest?.variants ?? []).some((v) => v.key.length > 0 || v.files.length > 0),
+      groupsEnabled: b.groupsEnabled,
+      groupsEqual: b.groupsEqual,
+      groupId: g?.groupId ?? null,
+      ...(b.groupsEnabled ? { groups: groupsOverview(b, role, ctx.actor.id, lock !== null) } : {}),
+      ...(overview
+        ? {
+            delivery: b.fileTest?.delivery ?? 'screen',
+            variants: [],
+            questions: 0,
+          }
+        : await viewOf(schoolId, sessionId, b, g)),
     };
   },
 
@@ -233,11 +391,6 @@ export const fileTestService = {
       );
     }
     if (body.content === b.content) return fileTestService.get(ctx, schoolId, sessionId, blockId);
-    if (body.content === 'file' && b.groupsEnabled) {
-      throw AppError.conflict(
-        'Guruhli blokni fayl + kalit rejimiga o‘tkazib bo‘lmaydi: avval guruhlarni o‘chiring',
-      );
-    }
     const set: Record<string, unknown> = {
       'blocks.$.content': body.content,
       // Usul o'zgardi: eski "tayyor" belgisi yangi mazmunga taalluqli emas
@@ -246,9 +399,9 @@ export const fileTestService = {
     };
     if (body.content === 'file') {
       set['blocks.$.bankTarget'] = b.bankTarget ?? b.targetCount;
-      if (b.fileTest && fileTestCount(b.fileTest) > 0) {
-        set['blocks.$.targetCount'] = fileTestCount(b.fileTest);
-      }
+      // Guruhli blokda maqsad = eng kam to'ldirilgan guruh kaliti (guruhsiz: blok kaliti)
+      const have = blockQuestionCount({ ...b, content: 'file' });
+      if (have > 0) set['blocks.$.targetCount'] = have;
     } else {
       set['blocks.$.targetCount'] = b.bankTarget ?? b.targetCount;
     }
@@ -258,7 +411,7 @@ export const fileTestService = {
         schoolId,
         status: 'draft',
         isDeleted: { $ne: true },
-        ...withNoGroups(writeGuard(ctx, role, blockId, clock.now(), body.from), body.content),
+        ...writeGuard(ctx, role, blockId, clock.now(), body.from),
       },
       { $set: set },
     );
@@ -288,11 +441,23 @@ export const fileTestService = {
     return fileTestService.get(ctx, schoolId, sessionId, blockId);
   },
 
-  /** Yetkazish, variantlar va kalitni TO'LIQ almashtiradi (qoralama; qulf qoidalari savollar banki bilan bir xil) */
-  async put(ctx: Ctx, schoolId: string, sessionId: string, blockId: string, body: FileTestBody) {
+  /**
+   * Yetkazish, variantlar va kalitni TO'LIQ almashtiradi (qoralama; qulf qoidalari savollar banki bilan bir xil).
+   * Guruhli blokda (`groupId`) faqat shu guruhning variantlari/kaliti/fayllari almashadi, yetkazish esa butun blok
+   * uchun bitta (`block.fileTest.delivery`). Yozuv atomik: `groupsRev` bo'yicha optimistik (guruhlar tahriri bilan poyga).
+   */
+  async put(
+    ctx: Ctx,
+    schoolId: string,
+    sessionId: string,
+    blockId: string,
+    body: FileTestBody,
+    groupId?: string | null,
+  ) {
     const { s, b, role } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
     assertFileMode(b);
     assertUnlocked(s, b, role);
+    const g0 = fileGroupOf(b, role, ctx.actor.id, groupId);
     const paper = body.delivery === 'paper';
     const ft: FileTest = {
       delivery: body.delivery,
@@ -322,35 +487,46 @@ export const fileTestService = {
     const issues = validateFileTest(ft, false);
     if (issues.length) throw toValidation(issues);
     const ids = ft.variants.flatMap((v) => v.files);
-    await assertFilesExist(schoolId, sessionId, blockId, ids);
-    const r = await ExamSession.updateOne(
-      {
-        _id: s._id,
-        schoolId,
-        status: 'draft',
-        isDeleted: { $ne: true },
-        ...writeGuard(ctx, role, blockId, clock.now(), 'file'),
-      },
-      {
-        $set: {
-          'blocks.$.fileTest': ft as never,
-          // Maqsad = savollar soni (fayl rejimida alohida maqsad yo'q)
-          'blocks.$.targetCount': fileTestCount(ft),
+    await assertFilesExist(schoolId, sessionId, blockId, ids, g0?.groupId ?? null);
+    let prev: FileTest | null;
+    if (!g0) {
+      prev = b.fileTest;
+      const guard = writeGuard(ctx, role, blockId, clock.now(), 'file') as {
+        blocks: { $elemMatch: Record<string, unknown> };
+      };
+      // Guruhli bo'lib qolgan blok: guruhsiz yozuv o'tmaydi (poyga)
+      guard.blocks.$elemMatch.groupsEnabled = { $ne: true };
+      const r = await ExamSession.updateOne(
+        {
+          _id: s._id,
+          schoolId,
+          status: 'draft',
+          isDeleted: { $ne: true },
+          ...guard,
         },
-      },
-    );
-    if (!r.matchedCount) {
-      throw AppError.forbidden('Blok hozir tahrirlash uchun yopiq yoki usuli o‘zgartirilgan');
+        {
+          $set: {
+            'blocks.$.fileTest': ft as never,
+            // Maqsad = savollar soni (fayl rejimida alohida maqsad yo'q)
+            'blocks.$.targetCount': fileTestCount(ft),
+          },
+        },
+      );
+      if (!r.matchedCount) {
+        throw AppError.forbidden('Blok hozir tahrirlash uchun yopiq yoki usuli o‘zgartirilgan');
+      }
+    } else {
+      prev = await putGroupTest(ctx, schoolId, s, b, role, g0, ft);
     }
     if (ids.length) {
       await ExamFile.updateMany(
-        { schoolId, sessionId, _id: { $in: ids.map(oid) } },
+        { schoolId, sessionId, blockId, groupId: g0?.groupId ?? null, _id: { $in: ids.map(oid) } },
         { $set: { bound: true } },
       );
     }
     // Olib tashlangan/almashtirilgan fayllar darhol o'chiriladi (yozuv va baytlar)
-    const prev = (b.fileTest?.variants ?? []).flatMap((v) => v.files);
-    const removed = prev.filter((id) => !ids.includes(id));
+    const before = (prev?.variants ?? []).flatMap((v) => v.files);
+    const removed = before.filter((id) => !ids.includes(id));
     if (removed.length) {
       const docs = await ExamFile.find({
         schoolId,
@@ -360,18 +536,12 @@ export const fileTestService = {
       await deleteFiles(docs);
     }
     // Kalit auditga YOZILMAYDI (faqat tuzilma): audit jurnalini ko'radiganlarga javoblar chiqib ketmasin
-    await audit(
-      ctx,
-      schoolId,
-      'exam.block.file_test_save',
-      sessionId,
-      fileTestSummary(b.fileTest),
-      {
-        blockId,
-        ...fileTestSummary(ft),
-      },
-    );
-    return fileTestService.get(ctx, schoolId, sessionId, blockId);
+    await audit(ctx, schoolId, 'exam.block.file_test_save', sessionId, fileTestSummary(prev), {
+      blockId,
+      ...(g0 ? { groupId: g0.groupId } : {}),
+      ...fileTestSummary(ft),
+    });
+    return fileTestService.get(ctx, schoolId, sessionId, blockId, g0?.groupId ?? null);
   },
 
   /** Fayl yuklash (PDF/JPG/PNG), diskka. Faol rejim `file`, yetkazish `screen` va tahrir ochiq bo'lishi shart */
@@ -381,9 +551,11 @@ export const fileTestService = {
     sessionId: string,
     blockId: string,
     uploadPath: string | undefined,
+    groupId?: string | null,
   ) {
     const { s, b, role } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
     assertFileMode(b);
+    const g = fileGroupOf(b, role, ctx.actor.id, groupId);
     if (b.fileTest?.delivery === 'paper') {
       throw AppError.conflict('Qog‘ozda yetkazishda fayl yuklanmaydi: faqat kalit kiritiladi');
     }
@@ -396,9 +568,16 @@ export const fileTestService = {
     const insp = await inspectUpload(uploadPath).catch((e) => {
       throw e;
     });
-    const doc = await commitFile(insp, { schoolId, sessionId, blockId, createdBy: ctx.actor.id });
+    const doc = await commitFile(insp, {
+      schoolId,
+      sessionId,
+      blockId,
+      createdBy: ctx.actor.id,
+      groupId: g?.groupId ?? null,
+    });
     await audit(ctx, schoolId, 'exam.block.file_upload', sessionId, null, {
       blockId,
+      ...(g ? { groupId: g.groupId } : {}),
       kind: doc.kind,
       size: doc.size,
     });
@@ -408,6 +587,7 @@ export const fileTestService = {
   /**
    * Muddati tugagan faylni qayta yuklash: yozuv id si o'zgarmaydi, kalit va variantlar tegilmaydi. Faqat tuzuvchi;
    * har qanday imtihon holatida (yopilgan imtihonni qayta ochish uchun ham kerak), o'chirilgan/bekor qilinmagan bo'lsa.
+   * Guruhli blokda fayl `groupId` dagi guruhniki bo'lishi shart.
    */
   async replaceExpired(
     ctx: Ctx,
@@ -416,23 +596,32 @@ export const fileTestService = {
     blockId: string,
     fileId: string,
     uploadPath: string | undefined,
+    groupId?: string | null,
   ) {
     const { s, b, role } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
     if (role !== 'composer')
       throw AppError.forbidden('Faylni qayta yuklashni faqat tuzuvchi bajaradi');
     if (s.status === 'cancelled') throw AppError.conflict('Bekor qilingan imtihon');
     assertFileMode(b);
+    const g = fileGroupOf(b, role, ctx.actor.id, groupId);
     if (!uploadPath)
       throw AppError.validation('Fayl yuborilmadi', [
         { path: 'file', message: 'Fayl yuborilmadi' },
       ]);
     if (!isId(fileId)) throw AppError.notFound('Fayl topilmadi');
-    const doc = await ExamFile.findOne({ _id: fileId, schoolId, sessionId, blockId });
-    const inBlock = (b.fileTest?.variants ?? []).some((v) => v.files.includes(fileId));
+    const doc = await ExamFile.findOne({
+      _id: fileId,
+      schoolId,
+      sessionId,
+      blockId,
+      groupId: g?.groupId ?? null,
+    });
+    const ft = activeFileTest(b, g);
+    const inBlock = (ft?.variants ?? []).some((v) => v.files.includes(fileId));
     if (!doc || !inBlock) throw AppError.notFound('Fayl topilmadi');
     if (doc.state === 'ready') throw AppError.conflict('Fayl hali amalda: almashtirish kerak emas');
     const insp = await inspectUpload(uploadPath);
-    const variantKind = b.fileTest!.variants.find((v) => v.files.includes(fileId))!.kind;
+    const variantKind = ft!.variants.find((v) => v.files.includes(fileId))!.kind;
     if (insp.kind !== variantKind) {
       throw AppError.validation('Fayl turi variantga mos emas', [
         { path: 'file', message: variantKind === 'pdf' ? 'PDF yuklang' : 'Rasm yuklang' },
@@ -441,18 +630,38 @@ export const fileTestService = {
     await recommitFile(doc, insp);
     await audit(ctx, schoolId, 'exam.block.file_replace', sessionId, null, {
       blockId,
+      ...(g ? { groupId: g.groupId } : {}),
       size: insp.size,
     });
-    return fileTestService.get(ctx, schoolId, sessionId, blockId);
+    return fileTestService.get(ctx, schoolId, sessionId, blockId, g?.groupId ?? null);
   },
 
-  /** Ko'rish uchun fayl yozuvi: blok kalitida bor yoki shu foydalanuvchi yuklagan va hali hech qayerga bog'lanmagan */
-  async fileFor(ctx: Ctx, schoolId: string, sessionId: string, blockId: string, fileId: string) {
-    const { b } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
+  /**
+   * Ko'rish uchun fayl yozuvi: blok kalitida bor yoki shu foydalanuvchi yuklagan va hali hech qayerga bog'lanmagan.
+   * Guruhli blokda: `groupId` berilmasa fayl yozuvidagi guruh olinadi; ruxsat shu guruh bo'yicha (o'qituvchi faqat o'z
+   * guruhi faylini ko'radi), boshqa guruh faylini so'rash 404.
+   */
+  async fileFor(
+    ctx: Ctx,
+    schoolId: string,
+    sessionId: string,
+    blockId: string,
+    fileId: string,
+    groupId?: string | null,
+  ) {
+    const { b, role } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
     if (!isId(fileId)) throw AppError.notFound('Fayl topilmadi');
     const doc = await ExamFile.findOne({ _id: fileId, schoolId, sessionId, blockId });
     if (!doc) throw AppError.notFound('Fayl topilmadi');
-    const inBlock = (b.fileTest?.variants ?? []).some((v) => v.files.includes(fileId));
+    let g: NGroup | null = null;
+    if (b.groupsEnabled) {
+      const gid = groupId ?? doc.groupId ?? null;
+      if (!gid || (doc.groupId ?? null) !== gid) throw AppError.notFound('Fayl topilmadi');
+      g = fileGroupOf(b, role, ctx.actor.id, gid);
+    } else if (groupId || doc.groupId) {
+      throw AppError.notFound('Fayl topilmadi');
+    }
+    const inBlock = (activeFileTest(b, g)?.variants ?? []).some((v) => v.files.includes(fileId));
     if (!inBlock && !(String(doc.createdBy) === ctx.actor.id && !doc.bound)) {
       throw AppError.notFound('Fayl topilmadi');
     }
@@ -466,9 +675,11 @@ export const fileTestService = {
     sessionId: string,
     blockId: string,
     body: z.output<typeof parseKeyBody>,
+    groupId?: string | null,
   ) {
-    const { b } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
+    const { b, role } = await fileBlockAccess(ctx, schoolId, sessionId, blockId);
     assertFileMode(b);
+    fileGroupOf(b, role, ctx.actor.id, groupId);
     return parseKeyText(body.text, { options: body.options, points: body.points });
   },
 
@@ -496,33 +707,45 @@ export const fileTestService = {
     if (!blk || blk.content !== 'file' || blk.fileTest?.delivery !== 'paper') {
       throw AppError.conflict('Bu blokda qog‘oz variantini tuzatib bo‘lmaydi');
     }
-    const target = blk.fileTest.variants.find((v) => v.letter === body.variant);
-    if (!target)
-      throw AppError.validation('Variant topilmadi', [
-        { path: 'variant', message: 'Bunday variant yo‘q' },
-      ]);
     for (let attemptNo = 0; attemptNo < 3; attemptNo++) {
       const a = await ExamAttempt.findOne({ sessionId: s._id, participantKey, schoolId });
       if (!a) throw AppError.notFound('Urinish topilmadi');
       if (a.status === 'joined') throw AppError.conflict('O‘quvchi hali boshlamagan');
+      // Guruhli blok: variantlar urinish snapshotidagi (blockGroups) guruhniki; boshqa guruh harfi rad etiladi
+      let code: string | null = null;
+      let source: FileTest | null = blk.fileTest;
+      if (blk.groupsEnabled) {
+        const g = blk.groups.find((x) => x.groupId === a.blockGroups?.[body.blockId]);
+        if (!g) throw AppError.conflict('O‘quvchining guruhi aniqlanmadi');
+        code = g.fileCode;
+        source = groupFileTestOf(blk, g);
+      }
+      const target = source?.variants.find((v) => v.letter === body.variant);
+      if (!target)
+        throw AppError.validation('Variant topilmadi', [
+          { path: 'variant', message: 'Bunday variant yo‘q' },
+        ]);
       const before = a.fileVariants?.[body.blockId] ?? null;
       const lastIdx = a.order.reduce((acc, o, i) => (o.blockId === body.blockId ? i : acc), -1);
       const firstIdx = a.order.findIndex((o) => o.blockId === body.blockId);
-      const fresh = orderOfVariant(body.blockId, target);
+      const fresh = orderOfVariant(body.blockId, target, code);
       const order =
         firstIdx < 0
           ? // tanlanmagan edi: blok o'rniga (blok tartibi bo'yicha) qo'yiladi
             insertBlockItems(a.order as never, normalizeBlocks(s), body.blockId, fresh)
           : [...a.order.slice(0, firstIdx), ...fresh, ...a.order.slice(lastIdx + 1)];
       const nos = new Set(target.key.map((k) => k.no));
+      // Ikkala qid formati (guruhsiz va guruhli) taniladi; guruh kodi saqlanadi
       const remap = (qid: string) => {
-        const m = /^fk:([0-9a-f]{24}):([A-D]):(\d+)$/.exec(qid);
-        return m && m[1] === body.blockId ? fileQid(body.blockId, body.variant, Number(m[3])) : qid;
+        const m = parseFileQid(qid);
+        return m && m.blockId === body.blockId
+          ? fileQid(body.blockId, body.variant, m.no, m.code)
+          : qid;
       };
       const saved = (a.saved as { qid: string }[])
         .filter((x) => {
-          const m = /^fk:([0-9a-f]{24}):([A-D]):(\d+)$/.exec(x.qid);
-          return !(m && m[1] === body.blockId && !nos.has(Number(m[3])));
+          const m = parseFileQid(x.qid);
+          return !(m && m.blockId === body.blockId && !nos.has(m.no));
         })
         .map((x) => ({ ...x, qid: remap(x.qid) }));
       const answeredCount = saved.filter((x) => (x as { answered?: boolean }).answered).length;

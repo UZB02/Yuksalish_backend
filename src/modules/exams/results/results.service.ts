@@ -324,13 +324,21 @@ export const resultsService = {
       /** Fayl + kalit bloklari (§23): qog'oz yetkazishda variantni tuzatish uchun harflar */
       fileBlocks: normalizeBlocks(s)
         .filter((b) => b.content === 'file' && b.fileTest)
-        .map((b) => ({
-          blockId: b.blockId,
-          title: b.title,
-          delivery: b.fileTest!.delivery,
-          letters: b.fileTest!.variants.map((v) => v.letter),
-          variant: a.fileVariants?.[b.blockId] ?? null,
-        })),
+        .map((b) => {
+          // Guruhli blok: harflar o'quvchining (snapshot) guruhi variantlari
+          const g = b.groupsEnabled
+            ? b.groups.find((x) => x.groupId === a.blockGroups?.[b.blockId])
+            : null;
+          const variants = b.groupsEnabled ? (g?.fileTest?.variants ?? []) : b.fileTest!.variants;
+          return {
+            blockId: b.blockId,
+            title: b.title,
+            delivery: b.fileTest!.delivery,
+            letters: variants.map((v) => v.letter),
+            variant: a.fileVariants?.[b.blockId] ?? null,
+            ...(g ? { groupId: g.groupId, groupName: g.name } : {}),
+          };
+        }),
       variant: rows.find((r) => r.key === key)?.variant ?? null,
       blockScores: rows.find((r) => r.key === key)?.blocks ?? [],
       percent: rows.find((r) => r.key === key)?.percent ?? null,

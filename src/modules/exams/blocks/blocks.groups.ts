@@ -12,7 +12,14 @@ import { uniq } from '../../../utils/helpers';
 import { cleanText, nameKeyOf } from '../../../utils/text';
 import { resolveExamScope } from '../exams.scope';
 import { findSession, isCreator } from '../sessions/sessions.service';
-import { blockQuestionCount, normalizeBlocks, type NBlock, type NGroup } from './blocks.core';
+import {
+  blockQuestionCount,
+  groupHasFileTest,
+  normalizeBlocks,
+  type NBlock,
+  type NGroup,
+} from './blocks.core';
+import { nextFileCode } from '../filetest/filetest.core';
 import {
   assertUnlocked,
   audit,
@@ -129,6 +136,9 @@ const storeGroup = (g: NGroup) => ({
   name: g.name,
   teacherId: g.teacherId ? oid(g.teacherId) : null,
   memberKeys: g.memberKeys,
+  // "Fayl + kalit": guruh testi va kodi guruhlar tahririda yo'qolmaydi (faqat variantlar saqlanadi, yetkazish blokda)
+  fileTest: g.fileTest ? { variants: g.fileTest.variants } : null,
+  fileCode: g.fileCode,
 });
 
 /** Urinishi boshlangan (yoki arxivlangan) ishtirokchilar: ularning guruhi o'zgarmaydi */
@@ -174,7 +184,8 @@ async function mutate<T>(
     if (!liveOk) assertUnlocked(a.s, a.b, a.role);
     const { plan, result } = await build(a);
     const rev = a.b.groupsRev;
-    const guard = writeGuard(ctx, a.role, blockId, clock.now()) as {
+    // Rejim atomik shartda (bank / fayl + kalit): guruhlar ikkala rejimda ham tahrirlanadi
+    const guard = writeGuard(ctx, a.role, blockId, clock.now(), a.b.content) as {
       blocks: { $elemMatch: Record<string, unknown> };
     };
     guard.blocks.$elemMatch.groupsRev = rev ? rev : { $in: [0, null] };
@@ -331,6 +342,8 @@ async function view(ctx: Ctx, a: Access) {
     memberKeys: g.memberKeys.filter((k) => people.has(k)),
     memberCount: g.memberKeys.filter((k) => people.has(k)).length,
     questionCount: blockQuestionCount(b, g.groupId),
+    /** Fayl + kalit: guruhda kalit yoki fayl bor */
+    hasFileTest: groupHasFileTest(g),
     mine: g.teacherId === ctx.actor.id,
     canEdit: editable && (a.composer || g.teacherId === ctx.actor.id),
   }));
@@ -358,7 +371,7 @@ export const groupsService = {
     return view(ctx, await access(ctx, schoolId, sessionId, blockId, via));
   },
 
-  /** groupsEnabled / groupsEqual: faqat tuzuvchi. Guruhlar bor bo'lsa o'chirib bo'lmaydi; fayl blokida yoqib bo'lmaydi */
+  /** groupsEnabled / groupsEqual: faqat tuzuvchi. Guruhlar bor bo'lsa o'chirib bo'lmaydi (fayl + kalit blokida ham yoqiladi) */
   async settings(
     ctx: Ctx,
     schoolId: string,
@@ -369,11 +382,6 @@ export const groupsService = {
   ) {
     await mutate(ctx, schoolId, sessionId, blockId, via, async (a) => {
       if (!a.composer) throw AppError.forbidden('Guruh sozlamasini faqat tuzuvchi o‘zgartiradi');
-      if (body.groupsEnabled === true && a.b.content === 'file') {
-        throw AppError.validation('Fayl blokida guruh bo‘lmaydi', [
-          { path: 'groupsEnabled', message: 'Fayl + kalit blokida guruhlarni yoqib bo‘lmaydi' },
-        ]);
-      }
       if (body.groupsEnabled === false && a.b.groups.length) {
         throw AppError.conflict('Avval blokdagi guruhlarni o‘chiring');
       }
@@ -430,6 +438,9 @@ export const groupsService = {
         name,
         teacherId,
         memberKeys: [],
+        fileTest: null,
+        // Savol id sidagi kod: blok ichida takrorlanmaydi (fayl + kalit rejimida ishlatiladi)
+        fileCode: nextFileCode(a.b.groups.map((x) => x.fileCode)),
       };
       let groups = [...a.b.groups, group];
       const keys = uniq(body.memberKeys);
@@ -559,6 +570,11 @@ export const groupsService = {
       const started = await startedKeys(a.s, g.memberKeys);
       if (started.size) {
         throw AppError.conflict('Guruh a‘zolari imtihonni boshlagan: guruhni o‘chirib bo‘lmaydi');
+      }
+      if (groupHasFileTest(g)) {
+        throw AppError.conflict(
+          'Guruhda fayl testi (kalit yoki fayl) bor: avval uni bo‘shating, keyin guruhni o‘chiring',
+        );
       }
       const questions = a.b.contribQuestions.filter((c) => c.groupId === groupId).length;
       const rules = a.b.contribRules.filter((r) => r.groupId === groupId).length;

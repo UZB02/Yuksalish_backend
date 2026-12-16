@@ -647,11 +647,6 @@ export function storeBlocks(
     const groupsEnabled = b.groupsEnabled ?? prev?.groupsEnabled ?? false;
     const groupsEqual = b.groupsEqual ?? prev?.groupsEqual ?? true;
     const keepGroups = sameSubject ? prev!.groups : [];
-    if (groupsEnabled && content === 'file') {
-      throw AppError.validation('Fayl blokida guruh bo‘lmaydi', [
-        { path: 'groupsEnabled', message: 'Fayl + kalit blokida guruhlarni yoqib bo‘lmaydi' },
-      ]);
-    }
     if (!groupsEnabled && keepGroups.length) {
       throw AppError.conflict('Guruhlarni o‘chirishdan oldin blokdagi guruhlarni o‘chiring');
     }
@@ -661,7 +656,13 @@ export function storeBlocks(
       blockId: prev?.blockId ?? newBlockId(),
       subjectId: oid(b.subjectId),
       title: cleanText(b.title || subjectNames.get(b.subjectId) || ''),
-      targetCount: content === 'file' && fileTest ? fileTestCount(fileTest) : b.targetCount,
+      // Guruhli fayl blokida maqsad = eng kam to'ldirilgan guruh kaliti
+      targetCount:
+        content === 'file' && fileTest
+          ? groupsEnabled && keepGroups.length
+            ? Math.min(...keepGroups.map((g) => fileTestCount(g.fileTest)))
+            : fileTestCount(fileTest)
+          : b.targetCount,
       coefficient: b.coefficient,
       durationMin: timing === 'per_block' ? (b.durationMin ?? null) : null,
       content,
@@ -699,6 +700,9 @@ export function storeBlocks(
         name: g.name,
         teacherId: g.teacherId ? oid(g.teacherId) : null,
         memberKeys: g.memberKeys,
+        // Guruh fayl testi/kodi tuzuvchi tahririda yo'qolmaydi (shablonda guruhlar bo'lmaydi: existing bo'sh)
+        fileTest: g.fileTest ? { variants: g.fileTest.variants } : null,
+        fileCode: g.fileCode,
       })),
       groupsRev: sameSubject ? prev!.groupsRev : 0,
       status: keepStatus ? prev!.status : ('open' as const),

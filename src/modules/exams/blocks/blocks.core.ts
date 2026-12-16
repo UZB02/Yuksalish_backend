@@ -6,7 +6,7 @@
  * o'qiydi. Migratsiya yo'q: hujjatlar o'zgarmaydi, faqat kod shunday talqin qiladi.
  */
 import type { BlockContent, ScoringMode, TimingMode } from '../../../models/ExamTemplate';
-import { fileTestCount, fileTestOf, type FileTest } from '../filetest/filetest.core';
+import { fileTestCount, fileTestOf, type Delivery, type FileTest } from '../filetest/filetest.core';
 
 export const LEGACY_BLOCK_ID = 'main';
 export const MAX_BLOCKS = 10;
@@ -57,7 +57,24 @@ export interface NGroup {
   name: string;
   teacherId: string | null;
   memberKeys: string[];
+  /** "Fayl + kalit" bloki: guruh variantlari/fayllari/kaliti (yetkazish blok darajasida: `b.fileTest.delivery`) */
+  fileTest: FileTest | null;
+  /** Savol id sidagi guruh kodi ('g1'...): blok ichida takrorlanmaydi; null = hali berilmagan */
+  fileCode: string | null;
 }
+
+/** Guruhli fayl blokida guruhning to'liq fayl testi (yetkazish blokdan); yo'q: null */
+export const groupFileTestOf = (
+  b: Pick<NBlock, 'fileTest'>,
+  g: Pick<NGroup, 'fileTest'>,
+): FileTest | null =>
+  g.fileTest
+    ? { delivery: (b.fileTest?.delivery ?? 'screen') as Delivery, variants: g.fileTest.variants }
+    : null;
+
+/** Guruhda fayl yoki kalit bormi (o'chirishni to'sish uchun) */
+export const groupHasFileTest = (g: Pick<NGroup, 'fileTest'>): boolean =>
+  (g.fileTest?.variants ?? []).some((v) => v.key.length > 0 || v.files.length > 0);
 
 export interface NBlock {
   blockId: string;
@@ -114,7 +131,6 @@ export function normalizeBlocks(doc: BlocksSource): NBlock[] {
             items: [],
             contribQuestions: [],
             contribRules: [],
-            groupsEnabled: false,
           }
         : nb;
     });
@@ -193,6 +209,8 @@ function normalizeStoredBlock(b: Record<string, unknown>): NBlock {
       name: typeof g.name === 'string' ? g.name : '',
       teacherId: g.teacherId ? str(g.teacherId) : null,
       memberKeys: ((g.memberKeys as unknown[] | undefined) ?? []).map(str),
+      fileTest: fileTestOf(g.fileTest),
+      fileCode: typeof g.fileCode === 'string' && g.fileCode ? g.fileCode : null,
     })),
     groupsRev: Number(b.groupsRev ?? 0),
   };
@@ -271,7 +289,17 @@ export function blockQuestionCount(
    */
   groupId?: string | null,
 ): number {
-  if (b.content === 'file') return fileTestCount(b.fileTest ?? null);
+  if (b.content === 'file') {
+    if (!b.groupsEnabled) return fileTestCount(b.fileTest ?? null);
+    // Guruhli fayl bloki: guruh kaliti; guruhsiz ishtirokchi (null) yoki guruhlar yo'q: 0
+    const gs = b.groups ?? [];
+    const own = (g: NGroup) => fileTestCount(g.fileTest);
+    if (groupId !== undefined) {
+      const g = groupId ? gs.find((x) => x.groupId === groupId) : undefined;
+      return g ? own(g) : 0;
+    }
+    return gs.length ? Math.min(...gs.map(own)) : 0;
+  }
   if (b.groupsEnabled) {
     const ids: (string | null)[] =
       groupId !== undefined

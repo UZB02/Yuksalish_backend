@@ -23,6 +23,7 @@ import {
   blockMaxQuestionCount,
   blockQuestionCount,
   effectiveItems,
+  groupHasFileTest,
   normalizeBlocks,
   type NBlock,
 } from './blocks.core';
@@ -601,7 +602,9 @@ export const blocksService = {
         fileTest: b.content === 'file' ? fileTestSummary(b.fileTest) : null,
         /** Almashtirish tasdig'i uchun: ikkala rejimda mazmun bormi */
         hasBank: b.content === 'file' ? b.bankCount > 0 : countFor(b, role, ctx.actor.id) > 0,
-        hasFile: (b.fileTest?.variants ?? []).some((v) => v.key.length > 0 || v.files.length > 0),
+        hasFile:
+          (b.fileTest?.variants ?? []).some((v) => v.key.length > 0 || v.files.length > 0) ||
+          b.groups.some(groupHasFileTest),
         locked: lock !== null,
         lockReason: lock,
       },

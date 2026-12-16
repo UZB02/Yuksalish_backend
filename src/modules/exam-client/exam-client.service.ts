@@ -40,6 +40,7 @@ import {
 import {
   effectiveItems,
   effectiveItemsForGroup,
+  groupFileTestOf,
   groupOfMember,
   normalizeBlocks,
   scoringOf,
@@ -269,13 +270,26 @@ function assetIdsOf(questions: ReturnType<typeof toClientQuestions>): string[] {
  * Fayl bloki uchun variant tartib raqami (blokda shu ishtirokchigacha variant olganlar soni, 0 dan): DB da atomik
  * hisoblagich, shuning uchun parallel boshlashda ham variantlar tekis taqsimlanadi va restartdan keyin ham.
  */
-async function nextFileVariantIndex(sessionId: string, blockId: string): Promise<number> {
+async function nextFileVariantIndex(sessionId: string, counterKey: string): Promise<number> {
   const before = (await ExamSession.findOneAndUpdate(
     { _id: sessionId },
-    { $inc: { [`fileCounters.${blockId}`]: 1 } },
+    { $inc: { [`fileCounters.${counterKey}`]: 1 } },
     { returnDocument: 'before', projection: { fileCounters: 1 } },
   ).lean()) as { fileCounters?: Record<string, number> } | null;
-  return before?.fileCounters?.[blockId] ?? 0;
+  return before?.fileCounters?.[counterKey] ?? 0;
+}
+
+/**
+ * Urinishning fayl testi: guruhli blokda urinish snapshotidagi (`blockGroups`) guruh variantlari, guruhsiz blokda
+ * blokniki. Guruh topilmasa null (o'quvchi boshqa guruh fayliga/variantiga yeta olmasligi uchun).
+ */
+function attemptFileTest(
+  b: NBlock,
+  a: Pick<ExamAttemptDoc, 'blockGroups'>,
+): { ft: NonNullable<NBlock['fileTest']> | null; code: string | null } {
+  if (!b.groupsEnabled) return { ft: b.fileTest, code: null };
+  const g = b.groups.find((x) => x.groupId === a.blockGroups?.[b.blockId]);
+  return g ? { ft: groupFileTestOf(b, g), code: g.fileCode } : { ft: null, code: null };
 }
 
 /**
@@ -283,15 +297,15 @@ async function nextFileVariantIndex(sessionId: string, blockId: string): Promise
  * variantni tanlagunicha `variant: null` va `variants` (tanlash uchun harflar). Kalit hech qachon chiqmaydi.
  */
 function fileBlocksView(
-  a: Pick<ExamAttemptDoc, 'fileVariants'>,
+  a: Pick<ExamAttemptDoc, 'fileVariants' | 'blockGroups'>,
   session: ExamSessionDoc,
   visible: ReadonlySet<string>,
 ) {
   const variants = a.fileVariants ?? {};
   return normalizeBlocks(session)
-    .filter((b) => b.content === 'file' && b.fileTest && visible.has(b.blockId))
+    .filter((b) => b.content === 'file' && attemptFileTest(b, a).ft && visible.has(b.blockId))
     .map((b) => {
-      const ft = b.fileTest!;
+      const ft = attemptFileTest(b, a).ft!;
       const chosen = variants[b.blockId] ?? null;
       const v = ft.variants.find((x) => x.letter === chosen);
       return {
@@ -882,13 +896,14 @@ export const examClientService = {
       // (urinish holati o'zgarmaydi). Guruhsiz blok: avvalgidek effectiveItems.
       const blockGroups: Record<string, string> = {};
       const itemsOf = (b: NBlock) => {
-        if (!b.groupsEnabled || b.content === 'file') return effectiveItems(b);
+        if (!b.groupsEnabled) return effectiveItems(b);
         const g = groupOfMember(b, attempt.participantKey);
         if (!g) {
           throw AppError.conflict('Guruhingiz belgilanmagan, nazoratchiga murojaat qiling');
         }
         blockGroups[b.blockId] = g.groupId;
-        return effectiveItemsForGroup(b, g.groupId);
+        // Fayl bloki: savollar guruh kalitidan (quyida), bank elementlari yo'q
+        return b.content === 'file' ? effectiveItems(b) : effectiveItemsForGroup(b, g.groupId);
       };
       const base = selectQuestions({
         ...(nblocks[0]!.legacy
@@ -912,21 +927,27 @@ export const examClientService = {
         : (
             await Promise.all(
               nblocks.map(async (b) => {
-                if (b.content !== 'file' || !b.fileTest?.variants.length) {
+                // Guruhli blokda faqat O'Z guruhining variantlari (blockGroups snapshot: itemsOf da yozilgan)
+                const mine = attemptFileTest(b, { blockGroups });
+                if (b.content !== 'file' || !mine.ft?.variants.length) {
                   return base.filter((o) => o.blockId === b.blockId);
                 }
                 // Qog'oz: variant o'quvchi tomonidan tanlanadi (chooseVariant), savollar o'shanda yaratiladi
-                if (b.fileTest.delivery === 'paper') return [];
-                const letters = b.fileTest.variants.map((v) => v.letter);
+                if (mine.ft.delivery === 'paper') return [];
+                const letters = mine.ft.variants.map((v) => v.letter);
+                // Guruhli blokda har guruhning o'z hisoblagichi: variantlar guruh ichida tekis taqsimlanadi
+                const counterKey = blockGroups[b.blockId]
+                  ? `${b.blockId}_${blockGroups[b.blockId]}`
+                  : b.blockId;
                 const letter = balancedVariant(
                   letters,
-                  await nextFileVariantIndex(String(session.id), b.blockId),
-                  `${session.id}:${b.blockId}`,
+                  await nextFileVariantIndex(String(session.id), counterKey),
+                  `${session.id}:${counterKey}`,
                 );
-                const v = b.fileTest.variants.find((x) => x.letter === letter)!;
+                const v = mine.ft.variants.find((x) => x.letter === letter)!;
                 fileVariants[b.blockId] = letter;
                 for (const f of v.files) fileMap[f] = b.blockId;
-                return orderOfVariant(b.blockId, v);
+                return orderOfVariant(b.blockId, v, mine.code);
               }),
             )
           ).flat();
@@ -1307,6 +1328,9 @@ export const examClientService = {
       sessionId: attempt.sessionId,
     });
     if (!doc) throw AppError.notFound('Fayl topilmadi');
+    // Guruhli blok: fayl yozuvi aynan o'quvchining guruhiniki bo'lishi shart (fileMap ga qo'shimcha himoya)
+    const myGroup = attempt.blockGroups?.[blockId];
+    if (myGroup && doc.groupId !== myGroup) throw AppError.notFound('Fayl topilmadi');
     return doc;
   },
 
@@ -1328,7 +1352,10 @@ export const examClientService = {
     if (!blk || blk.content !== 'file' || blk.fileTest?.delivery !== 'paper') {
       throw AppError.conflict('Bu blokda variant tanlanmaydi');
     }
-    const target = blk.fileTest.variants.find((v) => v.letter === body.variant);
+    // Guruhli blok: variantlar faqat o'quvchi guruhiniki (boshqa guruh harfi 'Variant topilmadi')
+    const mine = attemptFileTest(blk, attempt);
+    if (blk.groupsEnabled && !mine.ft) throw AppError.conflict('Guruhingiz aniqlanmadi');
+    const target = mine.ft?.variants.find((v) => v.letter === body.variant);
     if (!target)
       throw AppError.validation('Variant topilmadi', [
         { path: 'variant', message: 'Bunday variant yo‘q' },
@@ -1343,7 +1370,7 @@ export const examClientService = {
       attempt.order as never,
       normalizeBlocks(session),
       body.blockId,
-      orderOfVariant(body.blockId, target),
+      orderOfVariant(body.blockId, target, mine.code),
     );
     const upd = await ExamAttempt.findOneAndUpdate(
       {

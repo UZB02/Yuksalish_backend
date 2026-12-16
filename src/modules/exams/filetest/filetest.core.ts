@@ -278,9 +278,40 @@ export function parseKeyText(
 }
 
 // ---------- Muzlatilgan savollar (sun'iy) ----------
-/** Sun'iy savol id si: `fk:<blockId>:<harf>:<raqam>` (<= 40 belgi: javoblar sxemasi chegarasi) */
-export const fileQid = (blockId: string, letter: string, no: number): string =>
-  `fk:${blockId}:${letter}:${no}`;
+/**
+ * Sun'iy savol id si (<= 40 belgi: javoblar sxemasi chegarasi). Guruhsiz blok: `fk:<blockId>:<harf>:<raqam>`;
+ * guruhli blok: `fk:<blockId>:<guruhKodi>:<harf>:<raqam>` (kod 'g1'..'g99', 3+24+1+3+1+1+1+3 = 37).
+ */
+export const fileQid = (
+  blockId: string,
+  letter: string,
+  no: number,
+  code?: string | null,
+): string => (code ? `fk:${blockId}:${code}:${letter}:${no}` : `fk:${blockId}:${letter}:${no}`);
+
+/** Sun'iy savol id sini ajratadi (ikkala format); boshqa id: null */
+export function parseFileQid(
+  qid: string,
+): { blockId: string; code: string | null; letter: string; no: number } | null {
+  const m = /^fk:([0-9a-f]{24})(?::(g\d{1,3}))?:([A-D]):(\d+)$/.exec(qid);
+  return m ? { blockId: m[1]!, code: m[2] ?? null, letter: m[3]!, no: Number(m[4]) } : null;
+}
+
+/** Guruh kodi: 'g1', 'g2'... Blokdagi mavjud kodlardan keyingisi (qayta ishlatilmaydi) */
+export function nextFileCode(used: readonly (string | null | undefined)[]): string {
+  let max = 0;
+  for (const c of used) {
+    const m = c ? /^g(\d+)$/.exec(c) : null;
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `g${max + 1}`;
+}
+
+/** Guruh yorlig'i (pool va natijalar): "«Guruh» " */
+export interface FileGroupRef {
+  code: string;
+  name: string;
+}
 
 export interface SyntheticPoolQuestion {
   questionId: string;
@@ -304,13 +335,19 @@ export function poolOfFileBlock(
   blockId: string,
   subjectId: unknown,
   ft: FileTest,
+  group?: FileGroupRef,
 ): SyntheticPoolQuestion[] {
   const out: SyntheticPoolQuestion[] = [];
   for (const v of ft.variants) {
     for (const k of v.key) {
-      const label = [{ type: 'text' as const, text: `${v.letter} varianti: ${k.no}-savol` }];
+      const label = [
+        {
+          type: 'text' as const,
+          text: `${group ? `«${group.name}» ` : ''}${v.letter} varianti: ${k.no}-savol`,
+        },
+      ];
       const base = {
-        questionId: fileQid(blockId, v.letter, k.no),
+        questionId: fileQid(blockId, v.letter, k.no, group?.code),
         version: 1,
         topicId: null,
         subjectId,
@@ -347,10 +384,10 @@ export function poolOfFileBlock(
 }
 
 /** Variant uchun urinish tartibi elementlari (aralashtirilmaydi: raqamlar varaqadagi tartibda) */
-export function orderOfVariant(blockId: string, v: FileVariant) {
+export function orderOfVariant(blockId: string, v: FileVariant, code?: string | null) {
   return v.key.map((k) => ({
     blockId,
-    qid: fileQid(blockId, v.letter, k.no),
+    qid: fileQid(blockId, v.letter, k.no, code),
     type: k.type === 'short' ? 'short' : (k.correct?.length ?? 0) > 1 ? 'multi' : 'single',
     points: k.points,
     optionPerm:

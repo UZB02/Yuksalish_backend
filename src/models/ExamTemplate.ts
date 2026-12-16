@@ -85,6 +85,10 @@ export interface IBlockGroup {
   name: string;
   teacherId: Types.ObjectId | null;
   memberKeys: string[];
+  /** "Fayl + kalit" bloki: guruh variantlari/fayllari/kaliti `{ variants }` (yetkazish blok darajasida). Yo'q = null */
+  fileTest?: Record<string, unknown> | null;
+  /** Savol id sidagi guruh kodi ('g1', 'g2'...): blok ichida takrorlanmaydi; yo'q = hali berilmagan */
+  fileCode?: string | null;
 }
 
 export interface IExamTemplate {
@@ -150,6 +154,8 @@ export const blocksField = {
                 name: { type: String, required: true },
                 teacherId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
                 memberKeys: { type: [String], default: [] },
+                fileTest: { type: Schema.Types.Mixed, default: null },
+                fileCode: { type: String, default: null },
               },
               { _id: false },
             ),

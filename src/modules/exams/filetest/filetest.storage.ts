@@ -288,6 +288,8 @@ export interface FileMeta {
   sessionId: string;
   blockId: string;
   createdBy: string | null;
+  /** Guruhli fayl bloki: fayl shu guruhniki */
+  groupId?: string | null;
 }
 
 /**
@@ -318,6 +320,7 @@ export async function commitFile(f: InspectedFile, meta: FileMeta): Promise<Exam
         schoolId: meta.schoolId,
         sessionId: meta.sessionId,
         blockId: meta.blockId,
+        groupId: meta.groupId ?? null,
         storageName: name,
         hash: f.hash,
         kind: f.kind,

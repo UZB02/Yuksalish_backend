@@ -2,17 +2,22 @@ import { Types } from 'mongoose';
 import { AppError } from '../../../core/errors';
 import { ExamFile } from '../../../models/ExamFile';
 import type { ExamSessionDoc } from '../../../models/ExamSession';
-import { normalizeBlocks, type NBlock } from '../blocks/blocks.core';
+import { groupFileTestOf, normalizeBlocks, type NBlock } from '../blocks/blocks.core';
 import { validateFileTest } from './filetest.core';
 
 const oid = (s: string) => new Types.ObjectId(s);
 
-/** Fayllar shu imtihonning shu blokiga tegishli yozuvlar ekanini tekshiradi (boshqa maktab/imtihon/blok fayli mumkin emas) */
+/**
+ * Fayllar shu imtihonning shu blokiga tegishli yozuvlar ekanini tekshiradi (boshqa maktab/imtihon/blok fayli mumkin emas).
+ * `groupId`: guruhli blokda fayl aynan shu guruhniki bo'lishi shart (boshqa guruh faylini o'z kalitiga bog'lab bo'lmaydi);
+ * guruhsiz blokda guruhli fayl ham, aksincha ham qabul qilinmaydi.
+ */
 export async function assertFilesExist(
   schoolId: string,
   sessionId: string,
   blockId: string,
   ids: string[],
+  groupId: string | null = null,
 ) {
   const uniq = [...new Set(ids)];
   if (!uniq.length) return;
@@ -20,6 +25,7 @@ export async function assertFilesExist(
     schoolId,
     sessionId,
     blockId,
+    groupId: groupId ?? null,
     _id: { $in: uniq.map(oid) },
   });
   if (n !== uniq.length) {
@@ -35,6 +41,7 @@ export async function assertFilesExist(
  */
 export async function assertFileBlockReady(schoolId: string, sessionId: string, b: NBlock) {
   if (b.content !== 'file') return;
+  if (b.groupsEnabled) return assertGroupedFileBlockReady(schoolId, sessionId, b);
   const issues = validateFileTest(b.fileTest, true);
   if (issues.length) {
     throw AppError.validation(
@@ -59,6 +66,43 @@ export async function assertFileBlockReady(schoolId: string, sessionId: string, 
   }
 }
 
+/**
+ * Guruhli fayl bloki: HAR guruh to'liq (strict) tekshiriladi, xato guruh nomi bilan. Ekranda har guruh fayllari
+ * shu guruhniki va diskda (muddati o'tmagan) bo'lishi shart. Guruhlar orasidagi tenglik: assertBlockGroups.
+ */
+async function assertGroupedFileBlockReady(schoolId: string, sessionId: string, b: NBlock) {
+  const label = b.title || 'Fan';
+  if (!b.groups.length) {
+    throw AppError.validation(`${label}: guruhlar yaratilmagan`, [
+      { path: 'fileTest', message: `${label}: guruhlar yaratilmagan` },
+    ]);
+  }
+  const all: { path: string; message: string }[] = [];
+  for (const g of b.groups) {
+    for (const i of validateFileTest(groupFileTestOf(b, g), true)) {
+      all.push({ path: 'fileTest', message: `${label}: «${g.name}» guruhi: ${i.message}` });
+    }
+  }
+  if (all.length) throw AppError.validation(`${label}: fayl testi to'liq emas`, all);
+  if ((b.fileTest?.delivery ?? 'screen') !== 'screen') return;
+  for (const g of b.groups) {
+    const ids = g.fileTest!.variants.flatMap((v) => v.files);
+    await assertFilesExist(schoolId, sessionId, b.blockId, ids, g.groupId);
+    const notReady = await ExamFile.countDocuments({
+      _id: { $in: ids.map(oid) },
+      state: { $ne: 'ready' },
+    });
+    if (notReady) {
+      throw AppError.validation(`${label}: test fayli muddati tugagan`, [
+        {
+          path: 'fileTest',
+          message: `${label}: «${g.name}» guruhi test fayli muddati tugagan yoki yuklanmagan: faylni qayta yuklang`,
+        },
+      ]);
+    }
+  }
+}
+
 /** Sessiyadagi barcha fayl bloklarini tekshiradi (rejalashtirishdan oldin) */
 export async function assertFileBlocksReady(schoolId: string, s: ExamSessionDoc) {
   for (const b of normalizeBlocks(s)) await assertFileBlockReady(schoolId, String(s._id), b);
@@ -69,7 +113,11 @@ export async function expiredFilesOf(s: ExamSessionDoc): Promise<string[]> {
   const ids: string[] = [];
   for (const b of normalizeBlocks(s)) {
     if (b.content === 'file' && b.fileTest?.delivery === 'screen') {
-      ids.push(...b.fileTest.variants.flatMap((v) => v.files));
+      if (b.groupsEnabled) {
+        for (const g of b.groups) ids.push(...(g.fileTest?.variants ?? []).flatMap((v) => v.files));
+      } else {
+        ids.push(...b.fileTest.variants.flatMap((v) => v.files));
+      }
     }
   }
   if (!ids.length) return [];

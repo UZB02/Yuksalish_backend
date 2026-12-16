@@ -835,16 +835,21 @@ describe('natijalar', () => {
 
 // ---------------------------------------------------------------------------------------------
 describe('fayl bloki, shablon/nusxa, oldingi imtihondan olish', () => {
-  it("content=file blokda groupsEnabled taqiqlanadi (400); guruhli blokni faylga o'tkazib bo'lmaydi", async () => {
+  it("content=file blokda guruhlar yoqiladi; guruhli blok faylga o'tadi (guruhlar saqlanadi)", async () => {
+    // Fayl + kalit rejimida guruhlar endi ruxsat (FAYL_KALIT_GURUHLAR): taqiq olib tashlandi
     const s = await mkSession({ groupsEnabled: false, title: 'Fayl' });
     await ExamSession.updateOne({ _id: s.id }, { $set: { 'blocks.0.content': 'file' } });
     const r = await comp('patch', s, '/groups-settings', { groupsEnabled: true });
-    expect(r.status, JSON.stringify(r.body)).toBe(400);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(normalizeBlocks((await ExamSession.findById(s.id))!)[0]!.groupsEnabled).toBe(true);
     // guruhli blokni fayl rejimiga o'tkazish
-    const g = await mkSession({ title: 'Guruhli' });
+    const g = await grouped({ title: 'Guruhli' });
     const sw = await my('put', g, t1, '/content', { content: 'file', from: 'bank' });
-    expect(sw.status, JSON.stringify(sw.body)).toBe(409);
-    expect((await ExamSession.findById(g.id))!.blocks[0]!.content).toBe('bank');
+    expect(sw.status, JSON.stringify(sw.body)).toBe(200);
+    const after = normalizeBlocks((await ExamSession.findById(g.id))!)[0]!;
+    expect(after.content).toBe('file');
+    expect(after.groupsEnabled).toBe(true);
+    expect(after.groups.length).toBeGreaterThan(0);
   });
 
   it("nusxa va shablon: faqat sozlamalar ko'chadi, a'zolik va guruhlar ko'chmaydi", async () => {

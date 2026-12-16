@@ -17,6 +17,8 @@ export interface IExamFile {
   schoolId: Types.ObjectId;
   sessionId: Types.ObjectId;
   blockId: string;
+  /** Guruhli fayl blokida: fayl shu guruhniki (guruhsiz blokda yo'q) */
+  groupId?: string | null;
   /** Diskdagi nom: serverda yaratilgan 32 hex (foydalanuvchi kiritgan hech narsa yo'lga tushmaydi) */
   storageName: string;
   /** Saqlangan baytlarning sha256 (ETag uchun) */
@@ -41,6 +43,7 @@ const schema = new Schema<IExamFile>(
     schoolId: { type: Schema.Types.ObjectId, ref: 'School', required: true },
     sessionId: { type: Schema.Types.ObjectId, ref: 'ExamSession', required: true },
     blockId: { type: String, required: true },
+    groupId: { type: String, default: null },
     storageName: { type: String, required: true },
     hash: { type: String, default: '' },
     kind: { type: String, enum: FILE_KINDS, required: true },
